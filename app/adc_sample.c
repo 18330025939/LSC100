@@ -328,7 +328,7 @@ void time_sync_init(TimeSync_t *time_sync)
                                                     bcd_to_dec(time_sync->sys_time.ucMin),
                                                     bcd_to_dec(time_sync->sys_time.ucScd));
                                                 
-    #if 1
+    #if 0
     APP_PRINTF("time_sync_task, time:%x-%x-%x %x:%x:%x, g_TimeSync.rtc_base_sec:%lu, g_TimeSync.tick_base:%lu\r\n", 
                                 time_sync->sys_time.ucYear, time_sync->sys_time.ucMonth, time_sync->sys_time.ucDay,
                                 time_sync->sys_time.ucHour, time_sync->sys_time.ucMin, time_sync->sys_time.ucScd,
@@ -345,6 +345,7 @@ void time_sync_task(void *pvParameters)
     rtc_time time;
     //uint64_t tick = 0;
     TickType_t xLastWakeTime = xTaskGetTickCount(); 
+    // char taskListBuf[800]; 
 
     for (;;) {
         if(xSemaphoreTake(g_TimeSync.mutex, pdMS_TO_TICKS(10)) == pdPASS) {
@@ -371,12 +372,15 @@ void time_sync_task(void *pvParameters)
             xSemaphoreGive(g_TimeSync.mutex);
         }
         #if 0
-        APP_PRINTF("time_sync_task, time:%x-%x-%x %x:%x:%x, g_TimeSync.rtc_base_sec:%lu, g_TimeSync.tick_base:%lu\r\n", 
+        APP_PRINTF("time_sync_task, time:%x-%x-%x %x:%x:%x, g_TimeSync.rtc_base_sec:%lu\r\n", 
                                     g_TimeSync.sys_time.ucYear, g_TimeSync.sys_time.ucMonth, g_TimeSync.sys_time.ucDay,
                                     g_TimeSync.sys_time.ucHour, g_TimeSync.sys_time.ucMin, g_TimeSync.sys_time.ucScd,
-                                    g_TimeSync.rtc_base_sec, g_TimeSync.tick_base);
+                                    g_TimeSync.rtc_base_sec);
         #endif
         RUN_LED_TOGLE();
+
+        // vTaskList(taskListBuf);
+        // APP_PRINTF("%s\n", taskListBuf);
 
         if (g_AlarmNotify.save_sta == ALARM_STA_STR_SAVE && g_TimeSync.rtc_base_sec > (g_AlarmNotify.alarm_ts + g_AlarmNotify.index)) {
             Adc_Save_Alarm();
@@ -458,20 +462,20 @@ static void Adc_Check_Alarm(AdcItem_t *item)
     float r_v = 0.0f;
     float f_v = 0.0f;
 
-    if (item->data[SENSOR_FRONT_CURRENT].f > BUS_CURRENT_IDLE_THRESHOLD) {
-        f_v = CALC_BUS_CURRENT_LOW_THRESHOLD(item->data[SENSOR_FRONT_VOLTAGE].f, g_ConfigInfo.f_Vmin.f);
-        f_v = CALC_BUS_CURRENT_UP_THRESHOLD(f_v, g_ConfigInfo.f_Vmax.f);
-        if (item->data[SENSOR_FRONT_CURRENT].f > f_v) { 
-            alarm_msg.type |= BUS_ALARM_FRONT_VOL;
-        }
+    // if (item->data[SENSOR_FRONT_CURRENT].f > BUS_CURRENT_IDLE_THRESHOLD) {
+    f_v = CALC_BUS_CURRENT_LOW_THRESHOLD(item->data[SENSOR_FRONT_VOLTAGE].f, g_ConfigInfo.f_Vmin.f);
+    f_v = CALC_BUS_CURRENT_UP_THRESHOLD(f_v, g_ConfigInfo.f_Vmax.f);
+    if (item->data[SENSOR_FRONT_CURRENT].f > f_v) { 
+        alarm_msg.type |= BUS_ALARM_FRONT_VOL;
     }
-    if (item->data[SNESOR_REAR_CURRENT].f > BUS_CURRENT_IDLE_THRESHOLD) {
-        r_v = CALC_BUS_CURRENT_LOW_THRESHOLD(item->data[SNESOR_REAR_VOLTAGE].f, g_ConfigInfo.r_Vmin.f);
-        r_v = CALC_BUS_CURRENT_UP_THRESHOLD(r_v, g_ConfigInfo.r_Vmax.f);
-        if (item->data[SNESOR_REAR_CURRENT].f > r_v) {
-            alarm_msg.type |= BUS_ALARM_REAR_VOL;
-        }
+    // }
+    // if (item->data[SNESOR_REAR_CURRENT].f > BUS_CURRENT_IDLE_THRESHOLD) {
+    r_v = CALC_BUS_CURRENT_LOW_THRESHOLD(item->data[SNESOR_REAR_VOLTAGE].f, g_ConfigInfo.r_Vmin.f);
+    r_v = CALC_BUS_CURRENT_UP_THRESHOLD(r_v, g_ConfigInfo.r_Vmax.f);
+    if (item->data[SNESOR_REAR_CURRENT].f > r_v) {
+        alarm_msg.type |= BUS_ALARM_REAR_VOL;
     }
+    // }
     if (alarm_msg.type) {
         if (xSemaphoreTake(g_AlarmNotify.mutex, pdMS_TO_TICKS(10)) != pdPASS) {
             return ; 
@@ -630,9 +634,8 @@ static void ma_init(Ma_t *ma)
             cm2248_read_both_channels(&item.raw_data[index], &raw_adc[index]);
             data[index].u += item.raw_data[index];
         }
-        cm2248_start_conv(0);
-        delay_us_nop(1);
-        cm2248_start_conv(1);
+        cm2248_start_conv();
+
         data[SENSOR_FRONT_CURRENT].f += ((float)item.raw_data[SENSOR_FRONT_CURRENT] - g_ConfigInfo.f_Cbias0.f);
         data[SENSOR_FRONT_VOLTAGE].f += ((float)item.raw_data[SENSOR_FRONT_VOLTAGE] - g_ConfigInfo.f_Vbias0.f);
         data[SNESOR_REAR_CURRENT].f += ((float)item.raw_data[SNESOR_REAR_CURRENT] - g_ConfigInfo.r_Cbias0.f);
@@ -746,41 +749,36 @@ void sample_task(void *pvParameters)
                 // item.raw_data[i] = cm2248_start_read_data();
                 cm2248_read_both_channels(&item.raw_data[i], &raw_adc[i]);
             }
-            cm2248_start_conv(0);
+            cm2248_start_conv();
             // taskEXIT_CRITICAL(); // 开调度器
             if (g_sample_tick % 1000 == 0) {
                 item.ts = TimeSync_Get_Absolute_Time(g_sample_tick, &item.time);
                 item.temp.f = ds18b20_get_temp();
+                // APP_PRINTF("g_sample_tick:%llu, task:%lu.\n", g_sample_tick, uxTaskGetStackHighWaterMark(NULL));
             } else {
                 item.ts += 1;
             }
             g_sample_tick += 1;
-            cm2248_start_conv(1);
-
             
             for (i = 0; i < ADC_SAMPLE_CHANNEL; i ++) {
                 // sensor_data = ((float)item.raw_data[i] / 65535.0f) * 10.0f;
                 sensor_data = (float)item.raw_data[i];
                 if (i % 2 == 0) {
                     if (i == 0) { 
-                        sensor_data = (sensor_data - g_ConfigInfo.f_Cbias0.f) < 0.0f ? 0.0f : (sensor_data - g_ConfigInfo.f_Cbias0.f);
-                        sensor_data = sensor_data * g_ConfigInfo.f_Cgain.f;
+                        sensor_data = (sensor_data < g_ConfigInfo.f_Cbias0.f) ? 0.0f : (sensor_data - g_ConfigInfo.f_Cbias0.f) * g_ConfigInfo.f_Cgain.f;
                     } else {
-                        sensor_data = (sensor_data - g_ConfigInfo.r_Cbias0.f) < 0.0f ? 0.0f : (sensor_data - g_ConfigInfo.r_Cbias0.f);
-                        sensor_data = sensor_data * g_ConfigInfo.r_Cgain.f;
+                        sensor_data = (sensor_data < g_ConfigInfo.r_Cbias0.f) ? 0.0f : (sensor_data - g_ConfigInfo.r_Cbias0.f) * g_ConfigInfo.r_Cgain.f;
                     }
-                    sensor_data = sensor_data > 10.0f ? 10.0f : sensor_data;
+                    // sensor_data = sensor_data > 10.0f ? 10.0f : sensor_data;
                     sensor_data = ma_update(&g_ma, sensor_data, i);
                     item.data[i].f = CONVERT_SENSOR_TO_BUS_CURRENT(sensor_data);
                 } else {
                     if (i == 1) { 
-                        sensor_data = (sensor_data - g_ConfigInfo.f_Vbias0.f) < 0.0f ? 0.0f : (sensor_data - g_ConfigInfo.f_Vbias0.f);
-                        sensor_data = sensor_data * g_ConfigInfo.f_Vgain.f;
+                        sensor_data = (sensor_data < g_ConfigInfo.f_Vbias0.f) ? 0.0f : (sensor_data - g_ConfigInfo.f_Vbias0.f) * g_ConfigInfo.f_Vgain.f;
                     } else {
-                        sensor_data = (sensor_data - g_ConfigInfo.r_Vbias0.f) < 0.0f ? 0.0f : (sensor_data - g_ConfigInfo.r_Vbias0.f);
-                        sensor_data = sensor_data * g_ConfigInfo.r_Vgain.f;
+                        sensor_data = (sensor_data < g_ConfigInfo.r_Vbias0.f) ? 0.0f : (sensor_data - g_ConfigInfo.r_Vbias0.f) * g_ConfigInfo.r_Vgain.f;
                     }
-                    sensor_data = sensor_data > 10.0f ? 10.0f : sensor_data;
+                    // sensor_data = sensor_data > 10.0f ? 10.0f : sensor_data;
                     sensor_data = ma_update(&g_ma, sensor_data, i);
                     item.data[i].f = CONVERT_SENSOR_TO_BUS_VOLTAGE(sensor_data);
                 }

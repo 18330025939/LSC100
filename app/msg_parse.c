@@ -156,8 +156,14 @@ static void kt_ConfigInfo(void *arg)
     pstMsgHdr->usLen = HConvert(&len);
     pstMsgHdr->ucSign = MSG_SIGN_CONFIG_INFO_RES;
     pstConfig = (ConfigInfoRes_t*)(buf + sizeof(MsgFramHdr_t));
-    memcpy(pstConfig->hw, g_ConfigInfo.hw, sizeof(g_ConfigInfo.hw));
-    memcpy(pstConfig->sw, g_ConfigInfo.sw, sizeof(g_ConfigInfo.sw));
+    // memcpy(pstConfig->hw, g_ConfigInfo.hw, sizeof(g_ConfigInfo.hw));
+    // memcpy(pstConfig->sw, g_ConfigInfo.sw, sizeof(g_ConfigInfo.sw));
+    pstConfig->hw[0] = HW_VERSION_MAJOR;
+    pstConfig->hw[1] = HW_VERSION_MINOR;
+    pstConfig->hw[2] = HW_VERSION_PATCH;
+    pstConfig->sw[0] = SW_VERSION_MAJOR;
+    pstConfig->sw[1] = SW_VERSION_MINOR;
+    pstConfig->sw[2] = SW_VERSION_PATCH;
     pstConfig->temp.f = ds18b20_get_temp();
     pstConfig->temp.u = DW_HConvert(&pstConfig->temp.u);
     pstConfig->f_Vmax.u = DW_HConvert(&g_ConfigInfo.f_Vmax.u);
@@ -723,12 +729,12 @@ void system_init(void)
     // sys_config_write(&g_ConfigInfo);
     sys_config_read(&g_ConfigInfo);
     if (g_ConfigInfo.flag != DEV_FLAG_FIRST_ON && g_ConfigInfo.flag != DEV_FLAG_NEXT_ON) {
-        g_ConfigInfo.hw[0] = HW_VERSION_MAJOR;
-        g_ConfigInfo.hw[1] = HW_VERSION_MINOR;
-        g_ConfigInfo.hw[2] = HW_VERSION_PATCH;
-        g_ConfigInfo.sw[0] = SW_VERSION_MAJOR;
-        g_ConfigInfo.sw[1] = SW_VERSION_MINOR;
-        g_ConfigInfo.sw[2] = SW_VERSION_PATCH;
+        // g_ConfigInfo.hw[0] = HW_VERSION_MAJOR;
+        // g_ConfigInfo.hw[1] = HW_VERSION_MINOR;
+        // g_ConfigInfo.hw[2] = HW_VERSION_PATCH;
+        // g_ConfigInfo.sw[0] = SW_VERSION_MAJOR;
+        // g_ConfigInfo.sw[1] = SW_VERSION_MINOR;
+        // g_ConfigInfo.sw[2] = SW_VERSION_PATCH;
         g_ConfigInfo.f_Vmax.f = BUS_VOLTAGE_UPPER_LIMIT_V;
         g_ConfigInfo.f_Vmin.f = BUS_VOLTAGE_LOWER_LIMIT_V;
         g_ConfigInfo.r_Vmax.f = BUS_VOLTAGE_UPPER_LIMIT_V;
@@ -837,11 +843,11 @@ void msg_send_task(void *pvParameters)
                 // APP_PRINTF("msg_send_task, xQueueSend retry %d\r\n", retry+1);
                 retry++;
             }
-        }
-
-        if (g_config_status) {
-            g_config_status = 0;
-            sys_config_write(&g_ConfigInfo);
+        } else {
+            if (g_config_status) {
+                sys_config_write(&g_ConfigInfo);
+                g_config_status = 0;
+            } 
         }
         
         if (tmp_status == 0) {
@@ -858,7 +864,7 @@ void msg_send_task(void *pvParameters)
 
 void msg_parse_start(void)
 {
-    g_TcpServerHandle.queue = xQueueCreate(62, 100);
+    g_TcpServerHandle.queue = xQueueCreate(62, 64);
     initCirQueue(&g_CirQue); 
 
     tcp_server_start(&g_TcpServerHandle);

@@ -37,7 +37,7 @@ TaskHandle_t StorageTask_Handle;
 TaskHandle_t AlarmTask_Handle; 
 static uint8_t g_adc_items[(ADC_ITEM_NUM_PER_SECOND + 100) * ADC_ITEM_SIZE] = {0};
 static uint8_t g_adc_data[ADC_ITEM_NUM_PER_SECOND * ADC_ITEM_SIZE] = {0};
-static AdcIndexItem_t g_item_tables[ADC_INDEX_NUM_PRE_BLOCK * 10] = {0};
+static AdcIndexItem_t g_item_tables[ADC_INDEX_NUM_PRE_BLOCK * 5] = {0};
 
 int8_t Get_AdcData_Time(AdcObject_t *adc, SystemTime_t *str_time, SystemTime_t *end_time)
 {
@@ -52,6 +52,53 @@ int8_t Get_AdcData_Time(AdcObject_t *adc, SystemTime_t *str_time, SystemTime_t *
     timestamp_to_datetime(adc->str_time, str_time);
     timestamp_to_datetime(adc->end_time, end_time);
 
+    xSemaphoreGive(adc->mutex);
+
+    return 0;
+}
+
+int8_t Storage_Write_AdcIndex(AdcObject_t *adc)
+{
+    if (adc == NULL) {
+        return -1;
+    }
+
+    if (xSemaphoreTake(adc->mutex, ADC_LOCK_TIMEOUT) != pdTRUE) {
+        return -1;
+    }
+
+    if (adc->item_index >= ADC_INDEX_NUM_PRE_BLOCK)
+    {
+        emmcerasewriteblocks((uint8_t *)&adc->item_tables[0], adc->index_addr, 1);
+        if (adc->curr_block == 0) {
+            if (adc->block_num == ADC_INDEX_BLOCK_NUM) {
+                emmcreadblocks((uint8_t *)&adc->item_tables[0], adc->index_addr + 1, 1);
+            }
+            adc->str_time = adc->item_tables[0].timestamp;
+            #if 0
+            APP_PRINTF("Storage_Write_AdcData, ts:%d, ts:%d\r\n", adc->item_tables[0].timestamp, adc->item_tables[1].timestamp);
+            #endif
+        }
+        
+        adc->end_time = adc->item_tables[ADC_INDEX_NUM_PRE_BLOCK - 1].timestamp;
+        adc->item_index = 0;
+        adc->index_addr += 1;
+        adc->block_num += 1;
+        adc->curr_block += 1;
+        if (adc->curr_block >= ADC_INDEX_BLOCK_NUM) {
+            adc->index_addr = ADC_INDEX_START_BLOCK;
+            adc->curr_block = 0;
+            adc->block_num = ADC_INDEX_BLOCK_NUM;
+        }
+        g_ConfigInfo.block_num = adc->block_num;
+        g_ConfigInfo.curr_block = adc->curr_block;
+        g_ConfigInfo.str_time = adc->str_time;
+        g_ConfigInfo.end_time = adc->end_time;
+        g_config_status = 1;
+        #if 0
+        APP_PRINTF("Storage_Write_AdcData, s_ts:%d, e_ts:%d\r\n", adc->str_time, adc->end_time);
+        #endif
+    }
     xSemaphoreGive(adc->mutex);
 
     return 0;
@@ -80,38 +127,6 @@ int8_t Storage_Write_AdcData(AdcObject_t *adc, uint32_t timestamp, uint8_t *data
         adc->item_tables[adc->item_index].timestamp = timestamp;
         adc->item_tables[adc->item_index].addr = addr;
         adc->item_index += 1;
-        if (adc->item_index >= ADC_INDEX_NUM_PRE_BLOCK)
-        {
-            emmcerasewriteblocks((uint8_t *)&adc->item_tables[0], adc->index_addr, 1);
-            if (adc->curr_block == 0) {
-                if (adc->block_num == ADC_INDEX_BLOCK_NUM) {
-                    emmcreadblocks((uint8_t *)&adc->item_tables[0], adc->index_addr + 1, 1);
-                }
-                adc->str_time = adc->item_tables[0].timestamp;
-                #if 0
-                APP_PRINTF("Storage_Write_AdcData, ts:%d, ts:%d\r\n", adc->item_tables[0].timestamp, adc->item_tables[1].timestamp);
-                #endif
-            }
-            
-            adc->end_time = adc->item_tables[ADC_INDEX_NUM_PRE_BLOCK - 1].timestamp;
-            adc->item_index = 0;
-            adc->index_addr += 1;
-            adc->block_num += 1;
-            adc->curr_block += 1;
-            if (adc->curr_block >= ADC_INDEX_BLOCK_NUM) {
-                adc->index_addr = ADC_INDEX_START_BLOCK;
-                adc->curr_block = 0;
-                adc->block_num = ADC_INDEX_BLOCK_NUM;
-            }
-            g_ConfigInfo.block_num = adc->block_num;
-            g_ConfigInfo.curr_block = adc->curr_block;
-            g_ConfigInfo.str_time = adc->str_time;
-            g_ConfigInfo.end_time = adc->end_time;
-            g_config_status = 1;
-            #if 0
-            APP_PRINTF("Storage_Write_AdcData, s_ts:%d, e_ts:%d\r\n", adc->str_time, adc->end_time);
-            #endif
-        }
     }
 
     xSemaphoreGive(adc->mutex);
@@ -132,6 +147,7 @@ int8_t Storage_Read_AdcData(AdcObject_t *adc, uint32_t timestamp, uint16_t block
     }
 
     uint16_t i = 0;
+    uint16_t j = 0;
     uint16_t num = 1;
     uint8_t step = 0;
     uint8_t index = adc->item_index;
@@ -152,22 +168,26 @@ int8_t Storage_Read_AdcData(AdcObject_t *adc, uint32_t timestamp, uint16_t block
         }
     } else {
         for (num = 0; num < adc->block_num; ) {
-            if ((adc->block_num - num) > 10) {
-                step = 10;
+            if ((adc->block_num - num) > 5) {
+                step = 5;
             } else {
                 step = adc->block_num - num;
             }
             emmcreadblocks((uint8_t *)&g_item_tables[0], index_addr + num, step);
             
             if (g_item_tables[ADC_INDEX_NUM_PRE_BLOCK * step - 1].timestamp >= timestamp) {
-                for (i = 0; i < ADC_INDEX_NUM_PRE_BLOCK * step; i++) {
-                    if (timestamp == g_item_tables[i].timestamp) {
-                        #if 0
-                        APP_PRINTF("Storage_Read_AdcData, timestamp:%lu, block_num:%d, adc->block_num:%d, item_tables[i].addr:%d\r\n", timestamp, block_num, adc->block_num, item_tables[i].addr);
-                        #endif
-                        emmcreadblocks(data, g_item_tables[i].addr + block_off, block_num);
-                        ret = 0;
-                        goto exit;
+                for (j = 0; i < step; j ++) {
+                    if (g_item_tables[ADC_INDEX_NUM_PRE_BLOCK * (j + 1) - 1].timestamp >= timestamp) {
+                        for (i = 0; i < ADC_INDEX_NUM_PRE_BLOCK; i++) {
+                            if (timestamp == g_item_tables[i + j * ADC_INDEX_NUM_PRE_BLOCK].timestamp) {
+                                #if 0
+                                APP_PRINTF("Storage_Read_AdcData, timestamp:%lu, block_num:%d, adc->block_num:%d, item_tables[i].addr:%d\r\n", timestamp, block_num, adc->block_num, item_tables[i].addr);
+                                #endif
+                                emmcreadblocks(data, g_item_tables[i + j * ADC_INDEX_NUM_PRE_BLOCK].addr + block_off, block_num);
+                                ret = 0;
+                                goto exit;
+                            }
+                        }
                     }
                 }
                 break;
@@ -478,30 +498,25 @@ void storage_task(void *pvParameters)
         if (Adc_Cache_Get_Count(&g_AdcItemCache) >= 100) {
             read_len = Adc_Cache_Read_Batch(&g_AdcItemCache, (AdcItem_t *)&g_adc_items[index], 100);
             if (read_len > 0) {
+
                 for (i = 1; i <= read_len; i ++) {
                     pItem = (AdcItem_t *)&g_adc_items[index];
-                    #if 0
-                    APP_PRINTF("storage_task, f_c:%lf, f_v:%lf, r_c:%lf, r_v:%lf\r\n", pItem->data[SENSOR_FRONT_CURRENT].f, pItem->data[SENSOR_FRONT_VOLTAGE].f, pItem->data[SNESOR_REAR_CURRENT].f, pItem->data[SNESOR_REAR_VOLTAGE].f);
-                    #endif
-                    if ((pItem->ts % ADC_ITEM_NUM_PER_SECOND) == 999 && index > ADC_ITEM_SIZE) {
-                        #if 0
-                        APP_PRINTF("storage_task, pItem->ts:%llu, index:%d, read_len:%d, i:%d\r\n", pItem->ts, index, read_len, i);
-                        #endif
+                    if ((pItem->ts % ADC_ITEM_NUM_PER_SECOND) == 999 || ((pItem->ts % ADC_ITEM_NUM_PER_SECOND) == 0 && index > ADC_ITEM_SIZE)) {
                         Storage_Write_AdcData(&g_AdcObject, (uint32_t)(pItem->ts / 1000), &g_adc_items[0], (ADC_ITEM_SIZE * ADC_ITEM_NUM_PER_SECOND) / EMMC_BLOCK_SIZE, 1);
-                        if (read_len - i) {
-                            memcpy(&g_adc_items[0], &g_adc_items[index], (read_len - i) * ADC_ITEM_SIZE);
+                        if (read_len > i) {
+                            memcpy(&g_adc_items[0], &g_adc_items[index + ADC_ITEM_SIZE], (read_len - i) * ADC_ITEM_SIZE);
                         }
                         index = (read_len - i) * ADC_ITEM_SIZE;
                         break;
                     } else {
-                        index += ADC_ITEM_SIZE;
-                        if (index >= sizeof(g_adc_items)) {
-                            index = 0;
-                        }
+                        index = (index + ADC_ITEM_SIZE) % (ADC_ITEM_NUM_PER_SECOND * ADC_ITEM_SIZE);
+                        Storage_Write_AdcIndex(&g_AdcObject);
                     }
                 }
             }
+            // APP_PRINTF("index:%u, task:%lu.\n", index, uxTaskGetStackHighWaterMark(NULL));
         }
+
         vTaskDelay(pdMS_TO_TICKS(30));
     }
 }

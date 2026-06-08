@@ -14,7 +14,7 @@
 #endif
 
 #define MAX_QUEUE_SIZE  62
-#define MAX_QUEUE_DATA_SIZE  100
+#define MAX_QUEUE_DATA_SIZE  64
 typedef struct
 {
     uint8_t ucFront;

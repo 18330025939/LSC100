@@ -86,7 +86,7 @@ typedef struct
 /* ADC数据缓存 */
 typedef struct
 {
-    AdcItem_t item[600];
+    AdcItem_t item[700];
     uint32_t wr_idx;                   // 写指针
     uint32_t rd_idx;                   // 读指针
     uint32_t count;                    // 当前缓存数据量
@@ -152,11 +152,11 @@ extern AlarmNotify_t g_AlarmNotify;
 // 同步结构体适配
 typedef struct {
     uint32_t rtc_base_sec;  // 同步时的RTC秒级Unix时间
-    uint32_t ms_offset;     // 同步时的毫秒偏移（0~999）
-    uint32_t tick_base;     // 同步时的采样计数值
-    uint8_t sync_valid;     // 同步标志
+    // uint32_t ms_offset;     // 同步时的毫秒偏移（0~999）
+    // uint32_t tick_base;     // 同步时的采样计数值
+    // uint8_t sync_valid;     // 同步标志
     SystemTime_t sys_time;  // 系统时间
-    uint8_t flag;
+    // uint8_t flag;
     SemaphoreHandle_t mutex;
 } TimeSync_t;
 extern TimeSync_t g_TimeSync;
