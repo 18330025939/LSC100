@@ -26,14 +26,14 @@
 */
 static void nvic_configuration(void)
 {
-    nvic_priority_group_set(NVIC_PRIGROUP_PRE2_SUB2);
+    nvic_priority_group_set(NVIC_PRIGROUP_PRE4_SUB0);
     nvic_vector_table_set(NVIC_VECTTAB_FLASH, 0);
     rcu_periph_clock_enable(RCU_SYSCFG);
-    nvic_irq_enable(ENET_IRQn, 3, 0);  /* 以太网中断优先级：在PRE2_SUB2模式下，抢占优先级范围是0-3，使用3确保较高优先级 */
+    nvic_irq_enable(ENET_IRQn, 9, 0);  /* 以太网中断优先级：在PRE2_SUB2模式下，抢占优先级范围是0-3，使用3确保较高优先级 */
                                        /* 注意：YT8522H使用PRE4_SUB0模式，优先级5是有效的，但这里使用PRE2_SUB2，所以用3 */
-    nvic_irq_enable(TIMER0_UP_TIMER9_IRQn, 1, 0);  // 配置NVIC：优先级2，子优先级0
-    nvic_irq_enable(SDIO_IRQn, 2, 0);
-    nvic_irq_enable(DMA1_Channel6_IRQn, 2, 1);
+    nvic_irq_enable(TIMER0_UP_TIMER9_IRQn, 6, 0);  // 配置NVIC：优先级2，子优先级0
+    nvic_irq_enable(SDIO_IRQn, 7, 0);
+    nvic_irq_enable(DMA1_Channel6_IRQn, 8, 0);
 }
 
 

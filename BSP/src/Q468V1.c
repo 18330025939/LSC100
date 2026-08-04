@@ -73,7 +73,7 @@ void key_init(void)
     gpio_mode_set(CAL_KEY1_GPIO_PORT, GPIO_MODE_INPUT, GPIO_PUPD_PULLUP, CAL_KEY1_GPIO_PIN);
     gpio_mode_set(CAL_KEY2_GPIO_PORT, GPIO_MODE_INPUT, GPIO_PUPD_PULLUP, CAL_KEY2_GPIO_PIN);
 
-    nvic_irq_enable(CAL_KEY1_EXTI_IRQn, 3U, 1U);
+    nvic_irq_enable(CAL_KEY1_EXTI_IRQn, 6U, 0U);
 
     /* connect key EXTI line to key GPIO pin */
     syscfg_exti_line_config(CAL_KEY1_EXTI_PORT_SOURCE, CAL_KEY1_EXTI_PIN_SOURCE);
@@ -89,7 +89,6 @@ void key_init(void)
 
 void DI_init(void)
 {
- 
     rcu_periph_clock_enable(DI_RCU);//使能时钟
     gpio_mode_set(DI_PORT, GPIO_MODE_INPUT, GPIO_PUPD_NONE, DI_PIN);//设置为输入模式
 }

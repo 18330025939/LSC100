@@ -39,6 +39,7 @@
 
 
 __IO uint64_t g_sample_tick = 0ULL;
+// __IO uint64_t g_sample_tick1 = 0ULL;
 __IO uint32_t g_boot_ts = 0;
 __IO uint8_t g_cal_key1_status = 0;
 __IO uint8_t g_cal_key2_status = 0;
@@ -379,6 +380,12 @@ void time_sync_task(void *pvParameters)
         #endif
         RUN_LED_TOGLE();
 
+        #if 0
+        UBaseType_t freeStack = uxTaskGetStackHighWaterMark(SampleTask_Handle);
+        eTaskState taskState = eTaskGetState(SampleTask_Handle);
+        APP_PRINTF("g_sample_tick:%lu, g_sample_tick1:%lu\r\n", g_sample_tick, g_sample_tick1);
+        APP_PRINTF("SampleTask_Handle free stack:%lu, taskState:%d\r\n", freeStack, taskState);
+        #endif
         // vTaskList(taskListBuf);
         // APP_PRINTF("%s\n", taskListBuf);
 
@@ -393,8 +400,8 @@ void time_sync_task(void *pvParameters)
 void timer0_irq_handler_cb(void)
 {
     BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-    // g_sample_tick += 1;
 
+    // g_sample_tick1 += 1;
     if(SampleTask_Handle != NULL)
     {
         vTaskNotifyGiveFromISR(SampleTask_Handle, &xHigherPriorityTaskWoken);
@@ -732,7 +739,7 @@ void sample_task(void *pvParameters)
     AdcItem_t item;
     uint8_t i = 0;
     float sensor_data = 0.0f;
-    uint16_t raw_adc[4] = {0};
+    uint16_t raw_adc = 0;
 
     item.ts = TimeSync_Get_Absolute_Time(g_sample_tick, &item.time);
     item.temp.f = ds18b20_get_temp();
@@ -746,9 +753,10 @@ void sample_task(void *pvParameters)
         {
             // taskENTER_CRITICAL();// 关调度器，保证时序不被打断
             for (i = 0; i < ADC_SAMPLE_CHANNEL; i++) {
-                // item.raw_data[i] = cm2248_start_read_data();
-                cm2248_read_both_channels(&item.raw_data[i], &raw_adc[i]);
+                item.raw_data[i] = cm2248_start_read_data();
+                // cm2248_read_both_channels(&item.raw_data[i], &raw_adc[i]);
             }
+            raw_adc = cm2248_start_read_data();
             cm2248_start_conv();
             // taskEXIT_CRITICAL(); // 开调度器
             if (g_sample_tick % 1000 == 0) {
@@ -785,7 +793,7 @@ void sample_task(void *pvParameters)
             }
 
             if (g_ConfigInfo.cal_flag == DEV_CAL_END && g_ConfigInfo.flag == DEV_FLAG_NEXT_ON) {
-                Adc_Clear_Alarm(raw_adc[0]);
+                Adc_Clear_Alarm(raw_adc);
                 #if 0
                 //APP_PRINTF("sample_task, time:%x-%x-%x %x:%x:%x, ts:%lu\r\n", item.time.ucYear, item.time.ucMonth, item.time.ucDay, item.time.ucHour, item.time.ucMin, item.time.ucScd, item.ts);
                 APP_PRINTF("sample_task, f_c:%lf, f_v:%lf, r_c:%lf, r_v:%lf, item.ts:%lu\r\n", item.data[SENSOR_FRONT_CURRENT].f, item.data[SENSOR_FRONT_VOLTAGE].f, item.data[SNESOR_REAR_CURRENT].f, item.data[SNESOR_REAR_VOLTAGE].f, item.ts);

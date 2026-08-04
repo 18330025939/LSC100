@@ -64,18 +64,19 @@ bool ds18b20_read_temp(void)
     temp_raw[0] = onewire_read_byte(self->ow_dev); // 温度低位
     temp_raw[1] = onewire_read_byte(self->ow_dev); // 温度高位
 
-    if (temp_raw[1] > 7) {
-        temp_val = temp_raw[1] << 8 | temp_raw[0];
-        temp_val = ~temp_val;
-        temp_c = -(float)(temp_val + 1) * 0.0625f; //0.125f;
+    temp_val = temp_raw[1] << 8 | temp_raw[0];
+
+    // DS18B20使用16位补码表示温度，bit15为符号位
+    if (temp_val & 0x8000) {
+        // 负温度：补码转换
+        temp_val = ~temp_val + 1;
+        temp_c = -(float)temp_val * 0.0625f;
     } else {
-        temp_val = temp_raw[1] << 8 | temp_raw[0];
-        temp_c = (float)temp_val * 0.0625f; //0.125f
+        // 正温度
+        temp_c = (float)temp_val * 0.0625f;
     }
-    
-    if (temp_c > 0) {
-        self->temp_c = temp_c;
-    }
+
+    self->temp_c = temp_c;
 
     xSemaphoreGive(self->mutexSem);
     return true;

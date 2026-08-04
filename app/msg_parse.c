@@ -726,7 +726,7 @@ static void kt_SetSysTime(void *arg)
 
 void system_init(void)
 {
-    // sys_config_write(&g_ConfigInfo);
+//    sys_config_write(&g_ConfigInfo);
     sys_config_read(&g_ConfigInfo);
     if (g_ConfigInfo.flag != DEV_FLAG_FIRST_ON && g_ConfigInfo.flag != DEV_FLAG_NEXT_ON) {
         // g_ConfigInfo.hw[0] = HW_VERSION_MAJOR;

@@ -9,6 +9,8 @@
 #include <string.h>
 #include <stdio.h>
 
+#include "rtt_log.h"
+
 volatile u32 DMAEndOfTransfer = 0;
 volatile u32 eMMCStopCondition = 0;
 volatile u32 eMMCTransferEnd = 0;
@@ -16,7 +18,7 @@ volatile u32 eMMCDMAEndOfTransfer = 0;
 volatile EmmcError eMMCTransferError = EMMC_OK;
 EmmcCardInfo MyEmmcCardInfo = {0};
 static u32 eMMC_Type =  _EMMC_STD_CAPACITY_SD_CARD_V1_1;
-uint32_t count4=0;
+// uint32_t count4=0;
 
 __align(4) u8  sEmmcTempBuff[EMMC_BLOCK_SIZE] = {0};
 
@@ -31,7 +33,7 @@ static void EmmcGpioConfiguration(void);
 static void EmmcDmaIrq(void);
 static void EmmcSdioIrq (void);
 
-#define DEBUG(format,...)
+// #define DEBUG(format,...)
 
 
 //static u8 SDSTATUS_Tab[16];
@@ -127,27 +129,25 @@ bool emmcdriveinit(void)
     }
     if(EmmcTimeout == 0)
     {
+        APP_PRINTF("\r\nsd init fail!\r\n");
         return false;
-        // NovaPrintf("\r\nsd init fail!\r\n");
     }
 
     uint32_t sectors = emmcgetcapacity();
     uint32_t mb = sectors / 2048;
-    printf("EMMC capacity: %u MB (%u sectors)\r\n", mb, sectors);
+    APP_PRINTF("EMMC capacity: %u MB (%u sectors)\r\n", mb, sectors);
 
     return true;
 }
 
 
-
-
 /***************** 一块512个Byte,擦写任意块，地址块偏移 ************************/
 bool EmmcEraseBlocks(u32 WriteAddr, u32 NumberOfBlocks)
 {
-//	 u8 i;
-	 // 定义错误机会为三次
-	 u8 Timeout = 3;
-	 EmmcError errorstatus = EMMC_ERROR;
+	// u8 i;
+    // 定义错误机会为三次
+    u8 Timeout = 3;
+    EmmcError errorstatus = EMMC_ERROR;
 
     if(NumberOfBlocks != 0)
     {
@@ -158,21 +158,24 @@ bool EmmcEraseBlocks(u32 WriteAddr, u32 NumberOfBlocks)
         {
             errorstatus = emmc_erasemultiblock(WriteAddr,(WriteAddr+NumberOfBlocks-1));
             Timeout--;
+            if (EMMC_OK != errorstatus) {
+                APP_PRINTF("emmc_erasemultiblock, errorstatus:%d\r\n", errorstatus);
+            }
         }
         if(!Timeout)
         {
             return false;
         }
     }
-	 return true;
+	return true;
 }
 
 bool emmcerasewriteblocks(volatile u8 *writebuff, u32 WriteAddr, u32 NumberOfBlocks)
 {
-//	 u8 i;
-	 // 定义错误机会为三次
-	 u8 Timeout = 3;
-	 EmmcError errorstatus = EMMC_ERROR;
+	//  u8 i;
+    // 定义错误机会为三次
+    u8 Timeout = 3;
+    EmmcError errorstatus = EMMC_ERROR;
     
     if(NumberOfBlocks != 0)
     {
@@ -195,39 +198,40 @@ bool emmcerasewriteblocks(volatile u8 *writebuff, u32 WriteAddr, u32 NumberOfBlo
         {
             errorstatus = EmmcWriteMultiBlocks((u8*)writebuff,WriteAddr, 512, NumberOfBlocks);
             Timeout--;
+            if (EMMC_OK != errorstatus) {
+                APP_PRINTF("EmmcWriteMultiBlocks, errorstatus:%d\r\n", errorstatus);
+            }
         }
         if(!Timeout)
         {
             return false;
         }
     }
-	 return true;
+	return true;
 }
 
 /***************** 一块512个Byte,读任意块，地址位块偏移 ************************/
 bool emmcreadblocks(volatile u8 *readbuff, u32 ReadAddr, u32 NumberOfBlocks)
 {
-	 u8 Timeout = 3;
-	 EmmcError errorstatus = EMMC_ERROR;
+    u8 Timeout = 3;
+    EmmcError errorstatus = EMMC_ERROR;
 
-	
-	
     if(NumberOfBlocks != 0)
     {
-		
-
-		
-         errorstatus = EMMC_ERROR;
-         Timeout = 3;
-         while((errorstatus!=EMMC_OK)&&(Timeout))
-         {
-             errorstatus = EmmcReadMultiBlocks((u8*)readbuff, ReadAddr, 512, NumberOfBlocks);
-             Timeout--;
-         }
-         if(!Timeout)
-                return false;
-     }
-	 return true;
+        errorstatus = EMMC_ERROR;
+        Timeout = 3;
+        while((errorstatus!=EMMC_OK)&&(Timeout))
+        {
+            errorstatus = EmmcReadMultiBlocks((u8*)readbuff, ReadAddr, 512, NumberOfBlocks);
+            Timeout--;
+            if (EMMC_OK != errorstatus) {
+                APP_PRINTF("EmmcReadMultiBlocks, errorstatus:%d\r\n", errorstatus);
+            }
+        }
+        if(!Timeout)
+            return false;
+    }
+    return true;
 }
 
 
@@ -248,16 +252,16 @@ EmmcError EmmcInit(void)
     Result = EmmcPowerON();
     if (Result != EMMC_OK)
     {
-        printf("PowerOn错误!\r\n");
-    return(Result);
+        APP_PRINTF("PowerOn error!\r\n");
+        return(Result);
     }
 
     /* 初始化EMMC：CID(CMD2)、RCA(CMD3)、CSD(CMD9),将CID和CSD保存到MyEmmcCardInfo中 */
     Result = EmmcInitializeCards(&MyEmmcCardInfo);
     if (Result != EMMC_OK)
     {
-        printf("Initialize错误!\r\n");
-    return(Result);
+        APP_PRINTF("Initialize error!\r\n");
+        return(Result);
     }
 
     if (Result == EMMC_OK)
@@ -279,27 +283,25 @@ EmmcError EmmcInit(void)
   */
 EmmcTransferState EmmcGetStatus(void)
 {
-	
-		EmmcCardState CardState =  EMMC_CARD_TRANSFER;
-		CardState = EmmcGetState();
+    EmmcCardState CardState =  EMMC_CARD_TRANSFER;
+    CardState = EmmcGetState();
 
-		if (CardState == EMMC_CARD_TRANSFER)//4
-		{
-			return(EMMC_TRANSFER_OK);
-		}
-		else if (CardState == EMMC_CARD_RECEIVING)//6
-		{
-			return(EMMC_TRANSFER_OK);
-		}
-		
-		else if(CardState == EMMC_CARD_ERROR)//ff
-		{
-			return (EMMC_TRANSFER_ERROR);
-		}
-		else
-		{
-			return(EMMC_TRANSFER_BUSY);
-		}
+    if (CardState == EMMC_CARD_TRANSFER)//4
+    {
+        return(EMMC_TRANSFER_OK);
+    }
+    else if (CardState == EMMC_CARD_RECEIVING)//6
+    {
+        return(EMMC_TRANSFER_OK);
+    }
+    else if(CardState == EMMC_CARD_ERROR)//ff
+    {
+        return (EMMC_TRANSFER_ERROR);
+    }
+    else
+    {
+        return(EMMC_TRANSFER_BUSY);
+    }
 }
 
 /**
@@ -321,8 +323,6 @@ EmmcCardState EmmcGetState(void)
     }
 }
 
-
-
 /**
   * @brief  Enquires cards about their operating voltage and configures 
   *   clock controls.
@@ -331,129 +331,119 @@ EmmcCardState EmmcGetState(void)
   */
 EmmcError EmmcPowerON(void)
 {
-  volatile EmmcError Result = EMMC_OK; 
-  u32 Cnt = 0,i = 0;
-  u32 response = 0;
-  u16 MaxCnt = 0xFF;
-  /*!< Power ON Sequence -----------------------------------------------------*/
-  /*!< Configure the SDIO peripheral */
+    volatile EmmcError Result = EMMC_OK; 
+    u32 Cnt = 0,i = 0;
+    u32 response = 0;
+    u16 MaxCnt = 0xFF;
+    /*!< Power ON Sequence -----------------------------------------------------*/
+    /*!< Configure the SDIO peripheral */
 
-  EmmcSdioCfg(EMMC_SDIO_INIT_CLK_DIV, EMMC_SDIO_1BIT_BUS);       
+    EmmcSdioCfg(EMMC_SDIO_INIT_CLK_DIV, EMMC_SDIO_1BIT_BUS);       
+        
+    /*!< Set Power State to ON */
+    sdio_power_state_set(SDIO_POWER_ON);
+
+    /*!< Enable SDIO Clock */
+    sdio_clock_enable();
+    for(i = 0;i<65535;i++);
+        /* CMD0 : 内部复位到IDLE */
+    EmmcSdioCmdCfg(0, EMMC_CMD_GO_IDLE_STATE, EMMC_SDIO_NO_RESPONSE);  
+
+    /* 检测是否正确接收到 CMD0 */
+    Result = CmdError();
+    if (Result != EMMC_OK)
+    {
+        return(Result);
+    }
     
-  /*!< Set Power State to ON */
-  sdio_power_state_set(SDIO_POWER_ON);
+    eMMC_Type = _EMMC_HIGH_CAPACITY_MMC_CARD; 
+    do
+    {
+        /*!< SEND CMD1*/
+        EmmcSdioCmdCfg(EMMC_OCR_REG, EMMC_CMD_SEND_OP_COND, EMMC_SDIO_SHORT_RESPONSE);  
+        Result = CmdResp3Error();
+        response = sdio_response_get(SDIO_RESPONSE0);
+        response = (((response >> 31U) == 1U) ? 1U : 0U);
+        Cnt++;
+    }while((Cnt<MaxCnt)&&( (Result != EMMC_OK) || (response == 0)));
 
-  /*!< Enable SDIO Clock */
-  sdio_clock_enable();
-for(i = 0;i<65535;i++);
-    /* CMD0 : 内部复位到IDLE */
-  EmmcSdioCmdCfg(0, EMMC_CMD_GO_IDLE_STATE, EMMC_SDIO_NO_RESPONSE);  
-
-  /* 检测是否正确接收到 CMD0 */
-  Result = CmdError();
-  
-  if (Result != EMMC_OK)
-  {
     return(Result);
-  }
-  
-  eMMC_Type = _EMMC_HIGH_CAPACITY_MMC_CARD; 
-  do
-  {
-      /*!< SEND CMD1*/
-    EmmcSdioCmdCfg(EMMC_OCR_REG, EMMC_CMD_SEND_OP_COND, EMMC_SDIO_SHORT_RESPONSE);  
-    Result = CmdResp3Error();
-    response = sdio_response_get(SDIO_RESPONSE0);
-    response = (((response >> 31U) == 1U) ? 1U : 0U);
-    Cnt++;
-  }while((Cnt<MaxCnt)&&( (Result != EMMC_OK) || (response == 0)));
-
-  
-  return(Result);
 }
 
-/**
-  * @brief  Intialises all cards or single card as the case may be Card(s) come 
-  *         into standby state.
-  * @param  None
-  * @retval EmmcError: SD Card Error code.
-  */
+    /**
+     * @brief  Intialises all cards or single card as the case may be Card(s) come 
+     *         into standby state.
+     * @param  None
+     * @retval EmmcError: SD Card Error code.
+     */
 EmmcError EmmcInitializeCards(EmmcCardInfo *E)
 {
-  EmmcError Result = EMMC_OK;
-	u32 CSD_Tab = 0;
-//	u32 CID_Tab[4] = {0};
-	u16 Rca = 0x01;
-	u16 	i = 0;
-  
+    EmmcError Result = EMMC_OK;
+    u32 CSD_Tab = 0;
+    //	u32 CID_Tab[4] = {0};
+    u16 Rca = 0x01;
+    u16 	i = 0;
+    
 
-  if (sdio_power_state_get() == SDIO_POWER_OFF){
-    Result = EMMC_REQUEST_NOT_APPLICABLE;
-		DEBUG("PowerState错误！\r\n");
+    if (sdio_power_state_get() == SDIO_POWER_OFF){
+        Result = EMMC_REQUEST_NOT_APPLICABLE;
+        APP_PRINTF("PowerState error!\r\n");
+        return(Result);
+    }
+
+    /* 发送CMD2 请求CID寄存器内容 */
+    EmmcSdioCmdCfg(0x00, EMMC_CMD_ALL_SEND_CID, EMMC_SDIO_LONG_RESPONSE);
+
+    // EmmcSdioCmdCfg(0x00, EMMC_CMD_ALL_SEND_CID, EMMC_SDIO_LONG_RESPONSE);
+
+    for(i = 0; i < 60000; i++); //延迟
+    Result = CmdResp2Error();
+    if (EMMC_OK != Result){
+        APP_PRINTF("CID request response error, result:%d!\r\n", Result);
+        // return(Result);
+    }
+
+    /* CMD3 */
+    EmmcSdioCmdCfg(0x00, EMMC_CMD_SET_REL_ADDR, EMMC_SDIO_SHORT_RESPONSE);
+    Result = CmdResp6Error(EMMC_CMD_SET_REL_ADDR, &Rca);					 /* 用Rca变量接收eMMC的相对地址 */
+    if (EMMC_OK != Result){
+        APP_PRINTF("RCA request response error! result:%d!\r\n", Result);
+        // return(Result);
+    }
+
+    /* 请求CSD寄存器内容，如块长度、容量、最大时钟速率等 */  /* CMD9 */
+    EmmcSdioCmdCfg((u32)(Rca << 16), EMMC_CMD_SEND_CSD, EMMC_SDIO_LONG_RESPONSE);
+    Result = CmdResp2Error();
+    if (EMMC_OK != Result){
+        APP_PRINTF("CSD response error! result:%d!\r\n", Result);
+        // return(Result);
+    }
+
+    /* 读取eMMC的CSD寄存器内容 */
+    //CSD_Tab[0] = sdio_response_get(SDIO_RESPONSE0);										
+    CSD_Tab = sdio_response_get(SDIO_RESPONSE1);
+    //  CSD_Tab[2] = sdio_response_get(SDIO_RESPONSE2);
+    //  CSD_Tab[3] = sdio_response_get(SDIO_RESPONSE3);	
+
+    /* 如果系统中有多个eMMC器件，需选择被操作的特定eMMC器件 */
+    Result = EmmcSelectDeselect((u32) (MyEmmcCardInfo.RCA << 16));
+    if (EMMC_OK != Result) {
+    	APP_PRINTF("The emmc was selected incorrectly! result:%d!\r\n", Result);
+    	// return(Result);
+    }
+
+    Result = EmmcReadExtCsd(&MyEmmcCardInfo);
+    if (EMMC_OK != Result) {
+        APP_PRINTF("ECSD read error! result:%d!\r\n", Result);
+		// return(Result);
+    }
+    Result = EmmcGetCardInfo(E, &CSD_Tab,  Rca);
+    if (EMMC_OK != Result) {
+        APP_PRINTF("The emmc information structure is filled incorrectly! result:%d!\r\n", Result);
+        return(Result);
+    }
+    Result = EMMC_OK; /*!< All cards get intialized */
     return(Result);
-  }
-
-  /* 发送CMD2 请求CID寄存器内容 */
-  EmmcSdioCmdCfg(0x00, EMMC_CMD_ALL_SEND_CID, EMMC_SDIO_LONG_RESPONSE);
-
-  EmmcSdioCmdCfg(0x00, EMMC_CMD_ALL_SEND_CID, EMMC_SDIO_LONG_RESPONSE);
-
-
-
-	for(i = 0; i < 60000; i++); //延迟
-  Result = CmdResp2Error();
-
-  if (EMMC_OK != Result){
-		//printf("CID请求响应错误！\r\n");
-//    return(Result);
-  }
-
- /* CMD3 */
-  EmmcSdioCmdCfg(0x00, EMMC_CMD_SET_REL_ADDR, EMMC_SDIO_SHORT_RESPONSE);
-
-  Result = CmdResp6Error(EMMC_CMD_SET_REL_ADDR, &Rca);					 /* 用Rca变量接收eMMC的相对地址 */
-
-  if (EMMC_OK != Result){
-		//printf("RCA请求响应错误！\r\n");
-//    return(Result);
-  }
-
-	/* 请求CSD寄存器内容，如块长度、容量、最大时钟速率等 */  /* CMD9 */
-   EmmcSdioCmdCfg((u32)(Rca << 16), EMMC_CMD_SEND_CSD, EMMC_SDIO_LONG_RESPONSE);
-
-
-  Result = CmdResp2Error();
-
-  if (EMMC_OK != Result){
-		//printf("CSD请求响应错误！\r\n");
-//    return(Result);
-  }
-
-	 /* 读取eMMC的CSD寄存器内容 */
-  //CSD_Tab[0] = sdio_response_get(SDIO_RESPONSE0);										
-  CSD_Tab = sdio_response_get(SDIO_RESPONSE1);
-//  CSD_Tab[2] = sdio_response_get(SDIO_RESPONSE2);
-//  CSD_Tab[3] = sdio_response_get(SDIO_RESPONSE3);	
-
-	/* 如果系统中有多个eMMC器件，需选择被操作的特定eMMC器件 */
-	Result = EmmcSelectDeselect((u32) (MyEmmcCardInfo.RCA << 16));
-	if (EMMC_OK != Result){
-//		DEBUG("eMMC选择错误！\r\n");
-//		return(Result);
-	}
-
-	Result = EmmcReadExtCsd(&MyEmmcCardInfo);
-	if (EMMC_OK != Result){
-		//printf("ECSD读取错误！\r\n");
-//		return(Result);
-	}
-  Result = EmmcGetCardInfo(E, &CSD_Tab,  Rca);
-	if (EMMC_OK != Result) {
-		//printf("填充eMMC信息结构体错误！\r\n");
-		return(Result);
-	}
-  Result = EMMC_OK; /*!< All cards get intialized */
-  return(Result);
 }
 
 /**
@@ -463,9 +453,8 @@ EmmcError EmmcInitializeCards(EmmcCardInfo *E)
   */
 EmmcError EmmcGetCardInfo(EmmcCardInfo *E, u32 *CSD_Tab,  u16 Rca)
 {
-	
-		EmmcError errorstatus = EMMC_OK;
-		u8 tmp = 0;
+    EmmcError errorstatus = EMMC_OK;
+    u8 tmp = 0;
 
 	E->eMMC_Type = (u8)eMMC_Type;										/* eMMC_Type在PowerOn中指定为07 */
 	E->RCA = (u16)Rca;
@@ -479,7 +468,7 @@ EmmcError EmmcGetCardInfo(EmmcCardInfo *E, u32 *CSD_Tab,  u16 Rca)
 	E->eMMC_BlockSize = 1 << (E->eMMC_BlockSize);
     // 注释掉错误的容量计算，保持eMMC_Capacity为扇区数（在EmmcReadExtCsd中已正确赋值）
     // E->eMMC_Capacity = ((E->eMMC_Capacity>>10) * E->eMMC_BlockSize)>>10;
-  return(errorstatus);
+    return(errorstatus);
 }
 
 
@@ -494,38 +483,33 @@ EmmcError EmmcGetCardInfo(EmmcCardInfo *E, u32 *CSD_Tab,  u16 Rca)
   */
 EmmcError EmmcEnableWideBusOperation(u32 WideMode)
 {
-  EmmcError errorstatus = EMMC_OK;
-		
-  if (SDIO_BUSMODE_8BIT == WideMode) 
-	{
-		errorstatus = EmmcEnWideBus(1);
-
-    if (EMMC_OK == errorstatus)	
+    EmmcError errorstatus = EMMC_OK;
+            
+    if (SDIO_BUSMODE_8BIT == WideMode) 
     {
-        EmmcSdioCfg(EMMC_SDIO_TRANSFER_CLK_DIV, EMMC_SDIO_8BIT_BUS);         
-    }
-
-  } 
-	else if (SDIO_BUSMODE_4BIT == WideMode)
-	{
-
-    errorstatus = EmmcEnWideBus(1);
-
-    if (EMMC_OK == errorstatus)	
-	{
-        EmmcSdioCfg(EMMC_SDIO_TRANSFER_CLK_DIV, EMMC_SDIO_4BIT_BUS);    
-    }
-  }
-	else	
-	{
-    errorstatus = EmmcEnWideBus(0);
-
-    if (EMMC_OK == errorstatus)
+        errorstatus = EmmcEnWideBus(1);
+        if (EMMC_OK == errorstatus)	
+        {
+            EmmcSdioCfg(EMMC_SDIO_TRANSFER_CLK_DIV, EMMC_SDIO_8BIT_BUS);         
+        }
+    } 
+    else if (SDIO_BUSMODE_4BIT == WideMode)
     {
-        EmmcSdioCfg(EMMC_SDIO_TRANSFER_CLK_DIV, EMMC_SDIO_1BIT_BUS);   
+        errorstatus = EmmcEnWideBus(1);
+        if (EMMC_OK == errorstatus)	
+        {
+            EmmcSdioCfg(EMMC_SDIO_TRANSFER_CLK_DIV, EMMC_SDIO_4BIT_BUS);    
+        }
     }
-  }
-  return(errorstatus);
+    else	
+    {
+        errorstatus = EmmcEnWideBus(0);
+        if (EMMC_OK == errorstatus)
+        {
+            EmmcSdioCfg(EMMC_SDIO_TRANSFER_CLK_DIV, EMMC_SDIO_1BIT_BUS);   
+        }
+    }
+    return(errorstatus);
 }
 
 /**
@@ -535,15 +519,13 @@ EmmcError EmmcEnableWideBusOperation(u32 WideMode)
   */
 EmmcError EmmcSelectDeselect(u32 addr)
 {
-  EmmcError errorstatus = EMMC_OK;
+    EmmcError errorstatus = EMMC_OK;
 
-  /*!< Send CMD7 SDIO_SEL_DESEL_CARD */
-  EmmcSdioCmdCfg(addr, EMMC_CMD_SEL_DESEL_CARD, EMMC_SDIO_SHORT_RESPONSE);
+    /*!< Send CMD7 SDIO_SEL_DESEL_CARD */
+    EmmcSdioCmdCfg(addr, EMMC_CMD_SEL_DESEL_CARD, EMMC_SDIO_SHORT_RESPONSE);
+    errorstatus = CmdResp1Error(EMMC_CMD_SEL_DESEL_CARD);
 
-
-  errorstatus = CmdResp1Error(EMMC_CMD_SEL_DESEL_CARD);
-
-  return(errorstatus);
+    return(errorstatus);
 }
 
 /**
@@ -553,71 +535,68 @@ EmmcError EmmcSelectDeselect(u32 addr)
   */  
 EmmcError EmmcReadExtCsd(EmmcCardInfo *E)
 {
-	EmmcError Result = EMMC_OK;
-	u32 count = 0;
-  u32 *ExtCsdBuf = NULL;
-	EMMCEXT_CSD eMMC_ECSD;
-	ExtCsdBuf = (u32 *)(&(eMMC_ECSD.CsdBuf[0]));
+    EmmcError Result = EMMC_OK;
+    u32 count = 0;
+    u32 *ExtCsdBuf = NULL;
+    EMMCEXT_CSD eMMC_ECSD;
+    ExtCsdBuf = (u32 *)(&(eMMC_ECSD.CsdBuf[0]));
 
-  /* Configure data transfer */
-  sdio_data_config(EMMC_DATATIMEOUT, (u32)512, SDIO_DATABLOCKSIZE_512BYTES);
-  sdio_data_transfer_config(SDIO_TRANSMODE_BLOCK, SDIO_TRANSDIRECTION_TOSDIO);
-  sdio_dsm_enable();
-	
-	/* CMD8 */ 
-  EmmcSdioCmdCfg(0, EMMC_CMD_HS_SEND_EXT_CSD, EMMC_SDIO_SHORT_RESPONSE);
+    /* Configure data transfer */
+    sdio_data_config(EMMC_DATATIMEOUT, (u32)512, SDIO_DATABLOCKSIZE_512BYTES);
+    sdio_data_transfer_config(SDIO_TRANSMODE_BLOCK, SDIO_TRANSDIRECTION_TOSDIO);
+    sdio_dsm_enable();
+        
+    /* CMD8 */ 
+    EmmcSdioCmdCfg(0, EMMC_CMD_HS_SEND_EXT_CSD, EMMC_SDIO_SHORT_RESPONSE);
+    Result = CmdResp1Error(EMMC_CMD_HS_SEND_EXT_CSD); 
+    if (EMMC_OK != Result) {
+        return(Result);
+    }
 
-  Result = CmdResp1Error(EMMC_CMD_HS_SEND_EXT_CSD);
-	
-  if (EMMC_OK != Result) {
-    return(Result);
-  }
-
-
-	while (!(SDIO_STAT &(SDIO_FLAG_RXORE | SDIO_FLAG_DTCRCERR | SDIO_FLAG_DTTMOUT | SDIO_FLAG_DTBLKEND | SDIO_FLAG_STBITE))){
-		if (sdio_flag_get(SDIO_FLAG_RFH) != RESET){
-			for (count = 0; count < 8; count++)	{
-				*(ExtCsdBuf + count) = sdio_data_read();
-			}
-			ExtCsdBuf += 8;
-		}
-	}
-  if (sdio_flag_get(SDIO_FLAG_DTTMOUT) != RESET) {
-    sdio_flag_clear(SDIO_FLAG_DTTMOUT);
-    Result = EMMC_DATA_TIMEOUT;
-    return(Result);
-  }
-  else if (sdio_flag_get(SDIO_FLAG_DTCRCERR) != RESET){
-    sdio_flag_clear(SDIO_FLAG_DTCRCERR);
-    Result = EMMC_DATA_CRC_FAIL;
-    return(Result);
-  }
-  else if (sdio_flag_get(SDIO_FLAG_RXORE) != RESET){
-    sdio_flag_clear(SDIO_FLAG_RXORE);
-    Result =EMMC_RX_OVERRUN;
-    return(Result);
-  }
-  else if (sdio_flag_get(SDIO_FLAG_STBITE) != RESET){
-    sdio_flag_clear(SDIO_FLAG_STBITE);
-    Result = EMMC_START_BIT_ERR;
-    return(Result);
-  }
-  count = EMMC_DATATIMEOUT;
-	
-  while ((sdio_flag_get(SDIO_FLAG_RXDTVAL) != RESET) && (count > 0)){
-    *ExtCsdBuf = sdio_data_read();
-    ExtCsdBuf++;
-    count--;
-  }
-  
-  /*!< Clear all the static flags */
-  sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
-                  SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
-                  SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
-	
+    while (!(SDIO_STAT &(SDIO_FLAG_RXORE | SDIO_FLAG_DTCRCERR | SDIO_FLAG_DTTMOUT | SDIO_FLAG_DTBLKEND | SDIO_FLAG_STBITE))){
+        if (sdio_flag_get(SDIO_FLAG_RFH) != RESET){
+            for (count = 0; count < 8; count++)	{
+                *(ExtCsdBuf + count) = sdio_data_read();
+            }
+            ExtCsdBuf += 8;
+        }
+    }
+    if (sdio_flag_get(SDIO_FLAG_DTTMOUT) != RESET) {
+        sdio_flag_clear(SDIO_FLAG_DTTMOUT);
+        Result = EMMC_DATA_TIMEOUT;
+        return(Result);
+    }
+    else if (sdio_flag_get(SDIO_FLAG_DTCRCERR) != RESET){
+        sdio_flag_clear(SDIO_FLAG_DTCRCERR);
+        Result = EMMC_DATA_CRC_FAIL;
+        return(Result);
+    }
+    else if (sdio_flag_get(SDIO_FLAG_RXORE) != RESET){
+        sdio_flag_clear(SDIO_FLAG_RXORE);
+        Result =EMMC_RX_OVERRUN;
+        return(Result);
+    }
+    else if (sdio_flag_get(SDIO_FLAG_STBITE) != RESET){
+        sdio_flag_clear(SDIO_FLAG_STBITE);
+        Result = EMMC_START_BIT_ERR;
+        return(Result);
+    }
+    count = EMMC_DATATIMEOUT;
+        
+    while ((sdio_flag_get(SDIO_FLAG_RXDTVAL) != RESET) && (count > 0)){
+        *ExtCsdBuf = sdio_data_read();
+        ExtCsdBuf++;
+        count--;
+    }
+    
+    /*!< Clear all the static flags */
+    sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
+                    SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
+                    SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
+        
     E->eMMC_Capacity = (eMMC_ECSD.EXT_CSD.SEC_COUNT[0] + (eMMC_ECSD.EXT_CSD.SEC_COUNT[1] << 8) + (eMMC_ECSD.EXT_CSD.SEC_COUNT[2] << 16) + (eMMC_ECSD.EXT_CSD.SEC_COUNT[3] << 24));
-	
-  return Result;
+        
+    return Result;
 }
 
 
@@ -646,77 +625,70 @@ EmmcError EmmcReadExtCsd(EmmcCardInfo *E)
   */
 EmmcError EmmcReadMultiBlocks(u8 *readbuff, u32 ReadAddr, u16 BlockSize, u32 NumberOfBlocks)
 {
-  EmmcError errorstatus = EMMC_OK;
-//  u32 count = 0, *tempbuff = (u32 *)readbuff,debug0
-	vu32 temp = 0;  
-	EmmcTransferState TranResult = EMMC_TRANSFER_ERROR;
-  eMMCTransferError = EMMC_OK;
-  eMMCTransferEnd = 0;
-  eMMCStopCondition = 1;
-DMAEndOfTransfer = 0;    
+    EmmcError errorstatus = EMMC_OK;
+    //  u32 count = 0, *tempbuff = (u32 *)readbuff,debug0
+    vu32 temp = 0;  
+    EmmcTransferState TranResult = EMMC_TRANSFER_ERROR;
+    eMMCTransferError = EMMC_OK;
+    eMMCTransferEnd = 0;
+    eMMCStopCondition = 1;
+    DMAEndOfTransfer = 0;    
+        
     if(!NumberOfBlocks)
         return errorstatus;
-	EmmcLowLevelDMARxConfig(readbuff, (NumberOfBlocks * BlockSize));
-  sdio_dsm_disable();
+    
+    EmmcLowLevelDMARxConfig(readbuff, (NumberOfBlocks * BlockSize));
+    sdio_dsm_disable();
 
-  /* 设置Block的大小 */
-  EmmcSdioCmdCfg((u32) BlockSize, EMMC_CMD_SET_BLOCKLEN, EMMC_SDIO_SHORT_RESPONSE);	 	
-
-	temp = SDIO_STAT;
-  errorstatus = CmdResp1Error(EMMC_CMD_SET_BLOCKLEN);
-
-  if (EMMC_OK != errorstatus)
-  {
-    return(errorstatus);
-  }
+    /* 设置Block的大小 */
+    EmmcSdioCmdCfg((u32) BlockSize, EMMC_CMD_SET_BLOCKLEN, EMMC_SDIO_SHORT_RESPONSE);	 	
+    temp = SDIO_STAT;
+    errorstatus = CmdResp1Error(EMMC_CMD_SET_BLOCKLEN);
+    if (EMMC_OK != errorstatus)
+    {
+        return(errorstatus);
+    }
     /*!< Clear all the static flags */
-  sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
-                  SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
-                  SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
- 
-  /* Configure data transfer */
-  sdio_data_config(EMMC_DATATIMEOUT, NumberOfBlocks * BlockSize, SDIO_DATABLOCKSIZE_512BYTES);
-  sdio_data_transfer_config(SDIO_TRANSMODE_BLOCK, SDIO_TRANSDIRECTION_TOSDIO);
-  sdio_dsm_enable();
+    sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
+                    SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
+                    SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
+    
+    /* Configure data transfer */
+    sdio_data_config(EMMC_DATATIMEOUT, NumberOfBlocks * BlockSize, SDIO_DATABLOCKSIZE_512BYTES);
+    sdio_data_transfer_config(SDIO_TRANSMODE_BLOCK, SDIO_TRANSDIRECTION_TOSDIO);
+    sdio_dsm_enable();
 
-  /* pre-erased，调用CMD25之前，预写入操作的块数目 *//* CMD23 */
-  EmmcSdioCmdCfg((u32) NumberOfBlocks, EMMC_CMD_SET_BLOCK_COUNT, EMMC_SDIO_SHORT_RESPONSE);	   	   
+    /* pre-erased，调用CMD25之前，预写入操作的块数目 *//* CMD23 */
+    EmmcSdioCmdCfg((u32) NumberOfBlocks, EMMC_CMD_SET_BLOCK_COUNT, EMMC_SDIO_SHORT_RESPONSE);	   	   
+    errorstatus = CmdResp1Error(EMMC_CMD_SET_BLOCK_COUNT);
+    if (errorstatus != EMMC_OK)
+    {
+        return(errorstatus);
+    }	 
+    
+    /* 发送 CMD18（READ_MULT_BLOCK）命令，参数为要读数据的地址 */
+    EmmcSdioCmdCfg((u32)ReadAddr, EMMC_CMD_READ_MULT_BLOCK, EMMC_SDIO_SHORT_RESPONSE);	   
+    errorstatus = CmdResp1Error(EMMC_CMD_READ_MULT_BLOCK);
+    if (errorstatus != EMMC_OK)
+    {
+        return(errorstatus);
+    }
 
-
-  errorstatus = CmdResp1Error(EMMC_CMD_SET_BLOCK_COUNT);
-
-  if (errorstatus != EMMC_OK)
-	{
+    /* DMA模式 */
+    sdio_interrupt_enable(SDIO_INT_DTCRCERR | SDIO_INT_DTTMOUT | SDIO_INT_DTEND | SDIO_INT_RXORE | SDIO_INT_STBITE);
+    sdio_dma_enable();
+    errorstatus = EmmcWaitReadOperation();
+    if(errorstatus !=  EMMC_OK)
+    {
+        return errorstatus;
+    }
+    
+    do
+    {			
+        TranResult = EmmcGetStatus();
+    } while(TranResult != EMMC_TRANSFER_OK);
+            
     return(errorstatus);
-  }	 
-  
-  /* 发送 CMD18（READ_MULT_BLOCK）命令，参数为要读数据的地址 */
-  EmmcSdioCmdCfg((u32)ReadAddr, EMMC_CMD_READ_MULT_BLOCK, EMMC_SDIO_SHORT_RESPONSE);	   
-
-  
-
-  errorstatus = CmdResp1Error(EMMC_CMD_READ_MULT_BLOCK);
-  if (errorstatus != EMMC_OK)
-  {
-    return(errorstatus);
-  }
-
-			 /* DMA模式 */
-  sdio_interrupt_enable(SDIO_INT_DTCRCERR | SDIO_INT_DTTMOUT | SDIO_INT_DTEND | SDIO_INT_RXORE | SDIO_INT_STBITE);
-  sdio_dma_enable();
-	 
-	errorstatus = EmmcWaitReadOperation();
-	if(errorstatus !=  EMMC_OK)
-	{
-		return errorstatus;
-	}
-	
-	do
-	{			
-			TranResult = EmmcGetStatus();
-	}while(TranResult != EMMC_TRANSFER_OK);
-			
-  return(errorstatus);
 }
 
 /**
@@ -729,53 +701,48 @@ DMAEndOfTransfer = 0;
   */
 EmmcError EmmcWaitReadOperation(void)
 {
-  EmmcError errorstatus = EMMC_OK;
-  u32 timeout = EMMC_DATATIMEOUT;
-	
+    EmmcError errorstatus = EMMC_OK;
+    u32 timeout = EMMC_DATATIMEOUT;
+        
 
-  /* 以下变量在中断中修改
-	 * eMMCDMAEndOfTransfer（DMA）、eMMCTransferEnd（SDIO）、eMMCTransferError（SDIO）
-	 */
-  while ((DMAEndOfTransfer == 0x00) && (eMMCTransferEnd == 0) && (eMMCTransferError == EMMC_OK) && (timeout > 0))
-  {
-    timeout--;
-  }
+    /* 以下变量在中断中修改
+    * eMMCDMAEndOfTransfer（DMA）、eMMCTransferEnd（SDIO）、eMMCTransferError（SDIO）
+    */
+    while ((DMAEndOfTransfer == 0x00) && (eMMCTransferEnd == 0) && (eMMCTransferError == EMMC_OK) && (timeout > 0))
+    {
+        timeout--;
+    }
 
-  timeout = EMMC_DATATIMEOUT;
-  
-  while(((SDIO_STAT & SDIO_FLAG_RXRUN)) && (timeout > 0))
-  {
-    timeout--;  
-  }
+    timeout = EMMC_DATATIMEOUT;
+    while(((SDIO_STAT & SDIO_FLAG_RXRUN)) && (timeout > 0))
+    {
+        timeout--;  
+    }
 
-  if (eMMCStopCondition == 1)
-  {
-		eMMCStopCondition = 0;
-  }
-  
-  if ((timeout == 0) && (errorstatus == EMMC_OK))
-  {
-		//printf("传输超时");
-    errorstatus = EMMC_DATA_TIMEOUT;
-  }
-  
-  /*!< Clear all the static flags */
-  sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
-                  SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
-                  SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
+    if (eMMCStopCondition == 1)
+    {
+        eMMCStopCondition = 0;
+    }
+    
+    if ((timeout == 0) && (errorstatus == EMMC_OK))
+    {
+        errorstatus = EMMC_DATA_TIMEOUT;
+    }
+    
+    /*!< Clear all the static flags */
+    sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
+                    SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
+                    SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
 
-  if (eMMCTransferError != EMMC_OK)
-  {
-		//printf("传输错误");
-    return(eMMCTransferError);
-  }
-  else
-  {
-    return(errorstatus);  
-  }
+    if (eMMCTransferError != EMMC_OK)
+    {
+        return(eMMCTransferError);
+    }
+    else
+    {
+        return(errorstatus);  
+    }
 }
-
-
 
 /**
   * @brief  在指定的起始地址处，连续写入多块，多块读写只能在DMA模式下使用. 
@@ -793,91 +760,81 @@ EmmcError EmmcWaitReadOperation(void)
   */
 EmmcError EmmcWriteMultiBlocks(u8 *writebuff, u32 WriteAddr, u16 BlockSize, u32 NumberOfBlocks)
 {
-  EmmcError errorstatus = EMMC_OK;
-	u32 i = 0;
-	EmmcTransferState TranResult;
-	u8 cardstate = 0;
-  eMMCTransferError = EMMC_OK;
-  eMMCTransferEnd = 0;
+    EmmcError errorstatus = EMMC_OK;
+    u32 i = 0;
+    EmmcTransferState TranResult;
+    u8 cardstate = 0;
+    eMMCTransferError = EMMC_OK;
+    eMMCTransferEnd = 0;
     DMAEndOfTransfer = 0;
-  EmmcLowLevelDMATxConfig(writebuff, (NumberOfBlocks * BlockSize));
-  sdio_dsm_disable();
+    EmmcLowLevelDMATxConfig(writebuff, (NumberOfBlocks * BlockSize));
+    sdio_dsm_disable();
 
-	 if (eMMC_Type == _EMMC_HIGH_CAPACITY_SD_CARD) 
-	 {
-	 		 BlockSize = 512; 
-			 WriteAddr /= 512; 
-	 }
-	
-  /* Set Block Size for Card */ /* CMD16 */
-	/* 如果缺少这个命令，很容易导致程序卡死在循环检测DMA传输结束的代码中 */
-  EmmcSdioCmdCfg((u32) BlockSize, EMMC_CMD_SET_BLOCKLEN, EMMC_SDIO_SHORT_RESPONSE);	   	 
+    if (eMMC_Type == _EMMC_HIGH_CAPACITY_SD_CARD) 
+    {
+        BlockSize = 512; 
+        WriteAddr /= 512; 
+    }
+        
+    /* Set Block Size for Card */ /* CMD16 */
+    /* 如果缺少这个命令，很容易导致程序卡死在循环检测DMA传输结束的代码中 */
+    EmmcSdioCmdCfg((u32) BlockSize, EMMC_CMD_SET_BLOCKLEN, EMMC_SDIO_SHORT_RESPONSE);	   	 
+    errorstatus = CmdResp1Error(EMMC_CMD_SET_BLOCKLEN);
+    if (EMMC_OK != errorstatus)
+    {
+        return(errorstatus);
+    }
 
+    /* pre-erased，调用CMD25之前，预写入操作的块数目 *//* CMD23 */
+    EmmcSdioCmdCfg((u32) NumberOfBlocks, EMMC_CMD_SET_BLOCK_COUNT, EMMC_SDIO_SHORT_RESPONSE);	   	   
+    errorstatus = CmdResp1Error(EMMC_CMD_SET_BLOCK_COUNT);
+    if (errorstatus != EMMC_OK)
+    {
+        return(errorstatus);
+    }	 
 
-  errorstatus = CmdResp1Error(EMMC_CMD_SET_BLOCKLEN);
+    /* 发送多块写命令：CMD25，参数：写起始地址 */
+    EmmcSdioCmdCfg((u32)WriteAddr, EMMC_CMD_WRITE_MULT_BLOCK, EMMC_SDIO_SHORT_RESPONSE);  
+    errorstatus = CmdResp1Error(EMMC_CMD_WRITE_MULT_BLOCK);
+    if (EMMC_OK != errorstatus)
+    {
+        return(errorstatus);
+    }
+    
+    /*!< Clear all the static flags */
+    sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
+                    SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
+                    SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
 
-  if (EMMC_OK != errorstatus)
-	{
-    return(errorstatus);
-  }
+    /* Configure data transfer */
+    sdio_data_config(EMMC_DATATIMEOUT, NumberOfBlocks * BlockSize, SDIO_DATABLOCKSIZE_512BYTES);
+    sdio_data_transfer_config(SDIO_TRANSMODE_BLOCK, SDIO_TRANSDIRECTION_TOCARD);
+    sdio_dsm_enable();
+        //小BUG,必须进一次中断，否则STA位读有问题
+    //	Delay(1);
 
-	/* pre-erased，调用CMD25之前，预写入操作的块数目 *//* CMD23 */
-  EmmcSdioCmdCfg((u32) NumberOfBlocks, EMMC_CMD_SET_BLOCK_COUNT, EMMC_SDIO_SHORT_RESPONSE);	   	   
+    sdio_interrupt_enable(SDIO_INT_DTCRCERR | SDIO_INT_DTTMOUT | SDIO_INT_DTEND | SDIO_INT_RXORE | SDIO_INT_STBITE);
+    sdio_dma_enable();
 
-
-  errorstatus = CmdResp1Error(EMMC_CMD_SET_BLOCK_COUNT);
-
-  if (errorstatus != EMMC_OK)
-	{
-    return(errorstatus);
-  }	 
-
-  /* 发送多块写命令：CMD25，参数：写起始地址 */
-  EmmcSdioCmdCfg((u32)WriteAddr, EMMC_CMD_WRITE_MULT_BLOCK, EMMC_SDIO_SHORT_RESPONSE);  
-
-
-  errorstatus = CmdResp1Error(EMMC_CMD_WRITE_MULT_BLOCK);
-
-  if (EMMC_OK != errorstatus)
-  {
-    return(errorstatus);
-  }
-  
-     /*!< Clear all the static flags */
-  sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
-                  SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
-                  SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
-
-  /* Configure data transfer */
-  sdio_data_config(EMMC_DATATIMEOUT, NumberOfBlocks * BlockSize, SDIO_DATABLOCKSIZE_512BYTES);
-  sdio_data_transfer_config(SDIO_TRANSMODE_BLOCK, SDIO_TRANSDIRECTION_TOCARD);
-  sdio_dsm_enable();
-	//小BUG,必须进一次中断，否则STA位读有问题
-//	Delay(1);
-
-  sdio_interrupt_enable(SDIO_INT_DTCRCERR | SDIO_INT_DTTMOUT | SDIO_INT_DTEND | SDIO_INT_RXORE | SDIO_INT_STBITE);
-  sdio_dma_enable();
-
-	errorstatus = EmmcWaitWriteOperation();
-
-	if (EMMC_OK != errorstatus)
-  {
-    return(errorstatus);
-  }
-	
-	errorstatus = IsCardProgramming(&cardstate);
-	while ((errorstatus == EMMC_OK) && ((EMMC_CARD_PROGRAMMING == cardstate) || (EMMC_CARD_RECEIVING == cardstate)))
-  {
+    errorstatus = EmmcWaitWriteOperation();
+    if (EMMC_OK != errorstatus)
+    {
+        return(errorstatus);
+    }
+        
     errorstatus = IsCardProgramming(&cardstate);
-		for(i=0; i<10000; i++);
-  }
-	
-		do
-	{			
-			TranResult = EmmcGetStatus();
-	}while(TranResult != EMMC_TRANSFER_OK);
-	
-  return(errorstatus);
+    while ((errorstatus == EMMC_OK) && ((EMMC_CARD_PROGRAMMING == cardstate) || (EMMC_CARD_RECEIVING == cardstate)))
+    {
+        errorstatus = IsCardProgramming(&cardstate);
+        for(i=0; i<10000; i++);
+    }
+        
+    do
+    {			
+        TranResult = EmmcGetStatus();
+    }while(TranResult != EMMC_TRANSFER_OK);
+        
+    return(errorstatus);
 }
 
 /**
@@ -890,38 +847,38 @@ EmmcError EmmcWriteMultiBlocks(u8 *writebuff, u32 WriteAddr, u16 BlockSize, u32 
   */
 EmmcError EmmcWaitWriteOperation(void)
 {
-  EmmcError errorstatus = EMMC_OK;
-  u32 timeout;
+    EmmcError errorstatus = EMMC_OK;
+    u32 timeout;
 
-  timeout = EMMC_DATATIMEOUT;
-  
-  while ((DMAEndOfTransfer == 0x00) && (eMMCTransferEnd == 0) && (eMMCTransferError == EMMC_OK) && (timeout > 0))
-  {
-    timeout--;
-  }
+    timeout = EMMC_DATATIMEOUT;
+    
+    while ((DMAEndOfTransfer == 0x00) && (eMMCTransferEnd == 0) && (eMMCTransferError == EMMC_OK) && (timeout > 0))
+    {
+        timeout--;
+    }
 
-  timeout = EMMC_DATATIMEOUT;
-	
-  while(((SDIO_STAT & SDIO_FLAG_TXRUN)) && (timeout > 0))
-  {
-    timeout--;  
-  }
-	/*!< Clear all the static flags */
-  sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
-                  SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
-                  SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
-  if ((timeout == 0) && (errorstatus == EMMC_OK))
-  {
-    errorstatus = EMMC_DATA_TIMEOUT;
-  }
-  if (eMMCTransferError != EMMC_OK)
-  {
-    return(eMMCTransferError);
-  }
-  else
-  {
-    return(errorstatus);
-  }
+    timeout = EMMC_DATATIMEOUT;
+        
+    while(((SDIO_STAT & SDIO_FLAG_TXRUN)) && (timeout > 0))
+    {
+        timeout--;  
+    }
+    /*!< Clear all the static flags */
+    sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
+                    SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
+                    SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
+    if ((timeout == 0) && (errorstatus == EMMC_OK))
+    {
+        errorstatus = EMMC_DATA_TIMEOUT;
+    }
+    if (eMMCTransferError != EMMC_OK)
+    {
+        return(eMMCTransferError);
+    }
+    else
+    {
+        return(errorstatus);
+    }
 }
 
 
@@ -932,22 +889,16 @@ EmmcError EmmcWaitWriteOperation(void)
   */
 EmmcError EmmcCMDStopTransfer(void)
 {
-  EmmcError errorstatus = EMMC_OK;
+    EmmcError errorstatus = EMMC_OK;
 
-  /* 发送CMD12，终止传输过程 */
-  EmmcSdioCmdCfg((u32)0, EMMC_CMD_STOP_TRANSMISSION, EMMC_SDIO_SHORT_RESPONSE);  	
+    /* 发送CMD12，终止传输过程 */
+    EmmcSdioCmdCfg((u32)0, EMMC_CMD_STOP_TRANSMISSION, EMMC_SDIO_SHORT_RESPONSE);  	
+    errorstatus = CmdResp1Error(EMMC_CMD_STOP_TRANSMISSION);
 
-
-  errorstatus = CmdResp1Error(EMMC_CMD_STOP_TRANSMISSION);
-  return(errorstatus);
+    return(errorstatus);
 }
 
 EmmcError IsCardProgramming(u8 *pstatus);
-
-
-
-
-
 /**
   * @摘要   允许擦除卡指定的内存区域
   * @参数   startaddr: 起始地址
@@ -956,69 +907,56 @@ EmmcError IsCardProgramming(u8 *pstatus);
   */
 EmmcError emmc_erasemultiblock(u32 startaddr,u32 endaddr)
 {
-  EmmcError errorstatus = EMMC_OK;
-  u32 delay = 0;
-  volatile u32 maxdelay = 0;
-  u8 cardstate = 0x0F;
-	
+    EmmcError errorstatus = EMMC_OK;
+    u32 delay = 0;
+    volatile u32 maxdelay = 0;
+    u8 cardstate = 0x0F;
+        
+    if ((MyEmmcCardInfo.ExtCardComdClasses & EMMC_CCCC_ERASE) == 0)
 
-		if ((MyEmmcCardInfo.ExtCardComdClasses & EMMC_CCCC_ERASE) == 0)
+    {
+        errorstatus = EMMC_REQUEST_NOT_APPLICABLE;
+        return(errorstatus);
+    }
 
-		{
-			errorstatus = EMMC_REQUEST_NOT_APPLICABLE;
-			return(errorstatus);
-		}
+    maxdelay = 9200000 / ((SDIO_CLKCTL & 0xFF) + 2);
 
-		maxdelay = 9200000 / ((SDIO_CLKCTL & 0xFF) + 2);
-
-		if (sdio_response_get(SDIO_RESPONSE0) & EMMC_CARD_LOCKED)
-		{
-			errorstatus = EMMC_LOCK_UNLOCK_FAILED;
-			//printf("应答1问题111");
-			return(errorstatus);
-		}
-			/* CMD35:设置起始地址 */		
-     EmmcSdioCmdCfg(startaddr, EMMC_CMD_ERASE_GRP_START, EMMC_SDIO_SHORT_RESPONSE);  		
-
-     errorstatus = CmdResp1Error(EMMC_CMD_ERASE_GRP_START);
-     if (errorstatus != EMMC_OK)
-     {
-			 //printf("应答1问题2222");
-       return(errorstatus);
-     }
-	      /*!< Send CMD36 SD_ERASE_GRP_END with argument as addr  */
-     EmmcSdioCmdCfg(endaddr, EMMC_CMD_ERASE_GRP_END, EMMC_SDIO_SHORT_RESPONSE);  			 
-
-
-
-     errorstatus = CmdResp1Error(EMMC_CMD_ERASE_GRP_END);
-     if (errorstatus != EMMC_OK)
-     {
-			 //printf("应答1问题333");
-       return(errorstatus);
-     }
-	 	  /* CMD38:执行擦除 */
-     EmmcSdioCmdCfg(0x00000001, EMMC_CMD_ERASE, EMMC_SDIO_SHORT_RESPONSE); 
-
-
-   errorstatus = CmdResp1Error(EMMC_CMD_ERASE);
-
-   if (errorstatus != EMMC_OK)
-   {
-		 //printf("应答1问题4444");
-     return(errorstatus);
-   }
-	
-	 
-  /* 等待卡退出编程状态 */
-  errorstatus = IsCardProgramming(&cardstate);
-  delay = EMMC_DATATIMEOUT;
-  while ((delay > 0) && (errorstatus == EMMC_OK) && ((EMMC_CARD_PROGRAMMING == cardstate) || (EMMC_CARD_RECEIVING == cardstate)))
-  {
+    if (sdio_response_get(SDIO_RESPONSE0) & EMMC_CARD_LOCKED)
+    {
+        errorstatus = EMMC_LOCK_UNLOCK_FAILED;
+        return(errorstatus);
+    }
+    /* CMD35:设置起始地址 */		
+    EmmcSdioCmdCfg(startaddr, EMMC_CMD_ERASE_GRP_START, EMMC_SDIO_SHORT_RESPONSE);  		
+    errorstatus = CmdResp1Error(EMMC_CMD_ERASE_GRP_START);
+    if (errorstatus != EMMC_OK)
+    {
+        return(errorstatus);
+    }
+    /*!< Send CMD36 SD_ERASE_GRP_END with argument as addr  */
+    EmmcSdioCmdCfg(endaddr, EMMC_CMD_ERASE_GRP_END, EMMC_SDIO_SHORT_RESPONSE);  			 
+    errorstatus = CmdResp1Error(EMMC_CMD_ERASE_GRP_END);
+    if (errorstatus != EMMC_OK)
+    {
+        return(errorstatus);
+    }
+    /* CMD38:执行擦除 */
+    EmmcSdioCmdCfg(0x00000001, EMMC_CMD_ERASE, EMMC_SDIO_SHORT_RESPONSE); 
+    errorstatus = CmdResp1Error(EMMC_CMD_ERASE);
+    if (errorstatus != EMMC_OK)
+    {
+        return(errorstatus);
+    }
+        
+    /* 等待卡退出编程状态 */
     errorstatus = IsCardProgramming(&cardstate);
-  }
-	
-  return(errorstatus);
+    delay = EMMC_DATATIMEOUT;
+    while ((delay > 0) && (errorstatus == EMMC_OK) && ((EMMC_CARD_PROGRAMMING == cardstate) || (EMMC_CARD_RECEIVING == cardstate)))
+    {
+        errorstatus = IsCardProgramming(&cardstate);
+    }
+        
+    return(errorstatus);
 }
 
 
@@ -1030,27 +968,24 @@ EmmcError emmc_erasemultiblock(u32 startaddr,u32 endaddr)
   */
 EmmcError EmmcSendStatus(u32 *pcardstatus)
 {
-  EmmcError errorstatus = EMMC_OK;
+    EmmcError errorstatus = EMMC_OK;
 
-  if (pcardstatus == NULL)
-  {
-    errorstatus = EMMC_INVALID_PARAMETER;
+    if (pcardstatus == NULL)
+    {
+        errorstatus = EMMC_INVALID_PARAMETER;
+        return(errorstatus);
+    }
+
+    EmmcSdioCmdCfg(0, EMMC_CMD_SEND_STATUS, EMMC_SDIO_SHORT_RESPONSE);
+    errorstatus = CmdResp1Error(EMMC_CMD_SEND_STATUS);
+    if (errorstatus != EMMC_OK)
+    {
+        return(errorstatus);
+    }
+
+    *pcardstatus = sdio_response_get(SDIO_RESPONSE0);
+
     return(errorstatus);
-  }
-
-  EmmcSdioCmdCfg(0, EMMC_CMD_SEND_STATUS, EMMC_SDIO_SHORT_RESPONSE);
-
-
-  errorstatus = CmdResp1Error(EMMC_CMD_SEND_STATUS);
-
-  if (errorstatus != EMMC_OK)
-  {
-    return(errorstatus);
-  }
-
-  *pcardstatus = sdio_response_get(SDIO_RESPONSE0);
-
-  return(errorstatus);
 }		
 
 
@@ -1062,30 +997,30 @@ EmmcError EmmcSendStatus(u32 *pcardstatus)
   */
 static EmmcError CmdError(void)
 {
-  EmmcError errorstatus = EMMC_OK;
-  u32 timeout;
+    EmmcError errorstatus = EMMC_OK;
+    u32 timeout;
 
-  timeout = SDIO_CMD0TIMEOUT; /* 0x10000 */
+    timeout = SDIO_CMD0TIMEOUT; /* 0x10000 */
 
-  while ((timeout > 0) && (sdio_flag_get(SDIO_FLAG_CMDSEND) == RESET))
-  {
-    timeout--;
-  }
+    while ((timeout > 0) && (sdio_flag_get(SDIO_FLAG_CMDSEND) == RESET))
+    {
+        timeout--;
+    }
 
-  if (timeout == 0)
-  {	 
-		/* CMD0超时返回 */
-    errorstatus = EMMC_CMD_RSP_TIMEOUT;						
+    if (timeout == 0)
+    {	 
+            /* CMD0超时返回 */
+        errorstatus = EMMC_CMD_RSP_TIMEOUT;						
+        return(errorstatus);
+    }
+
+    /* 清除标志 */
+    sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
+                    SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
+                    SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
+
+        /* 命令已发送 */
     return(errorstatus);
-  }
-
-  /* 清除标志 */
-  sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
-                  SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
-                  SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
-
-	/* 命令已发送 */
-  return(errorstatus);
 }
 
 /**
@@ -1095,34 +1030,34 @@ static EmmcError CmdError(void)
   */
 EmmcError CmdResp7Error(void)
 {
-  EmmcError errorstatus = EMMC_OK;
-  u32 status;
-  u32 timeout = SDIO_CMD0TIMEOUT;
+    EmmcError errorstatus = EMMC_OK;
+    u32 status;
+    u32 timeout = SDIO_CMD0TIMEOUT;
 
-  status = SDIO_STAT;
-
-  while (!(status & (SDIO_FLAG_CCRCERR | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDTMOUT)) && (timeout > 0))
-  {
-    timeout--;
     status = SDIO_STAT;
-  }
 
-  if ((timeout == 0) || (status & SDIO_FLAG_CMDTMOUT))
-  {
-    /*!< Card is not V2.0 complient or card does not support the set voltage range */
-    errorstatus = EMMC_CMD_RSP_TIMEOUT;
-    sdio_flag_clear(SDIO_FLAG_CMDTMOUT);
-    return(errorstatus);
-  }
+    while (!(status & (SDIO_FLAG_CCRCERR | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDTMOUT)) && (timeout > 0))
+    {
+        timeout--;
+        status = SDIO_STAT;
+    }
 
-  if (status & SDIO_FLAG_CMDRECV)
-  {
-    /*!< Card is SD V2.0 compliant */
-    errorstatus = EMMC_OK;
-    sdio_flag_clear(SDIO_FLAG_CMDRECV);
+    if ((timeout == 0) || (status & SDIO_FLAG_CMDTMOUT))
+    {
+        /*!< Card is not V2.0 complient or card does not support the set voltage range */
+        errorstatus = EMMC_CMD_RSP_TIMEOUT;
+        sdio_flag_clear(SDIO_FLAG_CMDTMOUT);
+        return(errorstatus);
+    }
+
+    if (status & SDIO_FLAG_CMDRECV)
+    {
+        /*!< Card is SD V2.0 compliant */
+        errorstatus = EMMC_OK;
+        sdio_flag_clear(SDIO_FLAG_CMDRECV);
+        return(errorstatus);
+    }
     return(errorstatus);
-  }
-  return(errorstatus);
 }
 
 /**
@@ -1132,155 +1067,145 @@ EmmcError CmdResp7Error(void)
   */
 EmmcError CmdResp1Error(u8 cmd)
 {
-  EmmcError errorstatus = EMMC_OK;
-  u32 status = 0;
-  u32 response_r1 = 0;
+    EmmcError errorstatus = EMMC_OK;
+    u32 status = 0;
+    u32 response_r1 = 0;
+    u32 timeout = SDIO_CMD0TIMEOUT;
 
-  status = SDIO_STAT;
-
-  while (!(status & (SDIO_FLAG_CCRCERR | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDTMOUT)))
-  {
     status = SDIO_STAT;
-  }
 
-  if (status & SDIO_FLAG_CMDTMOUT)
-  {
-    errorstatus = EMMC_CMD_RSP_TIMEOUT;
-    sdio_flag_clear(SDIO_FLAG_CMDTMOUT);
+    while (!(status & (SDIO_FLAG_CCRCERR | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDTMOUT)) && (timeout > 0))
+    {
+        timeout --;
+        status = SDIO_STAT;
+    }
 
+    if (timeout == 0)
+    {
+        return EMMC_CMD_RSP_TIMEOUT;
+    }
+
+    if (status & SDIO_FLAG_CMDTMOUT)
+    {
+        errorstatus = EMMC_CMD_RSP_TIMEOUT;
+        sdio_flag_clear(SDIO_FLAG_CMDTMOUT);
+
+        return(errorstatus);
+    }
+    else if (status & SDIO_FLAG_CCRCERR)
+    {
+        errorstatus = EMMC_CMD_CRC_FAIL;
+        sdio_flag_clear(SDIO_FLAG_CCRCERR);
+
+        return(errorstatus);
+    }
+
+    /*!< Check response received is of desired command */
+    if (sdio_command_index_get() != cmd)
+    {
+        errorstatus = EMMC_ILLEGAL_CMD;
+
+        return(errorstatus);
+    }
+
+    /*!< Clear all the static flags */
+    sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
+                    SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
+                    SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
+
+    /*!< We have received response, retrieve it for analysis  */
+    response_r1 = sdio_response_get(SDIO_RESPONSE0);
+
+    if ((response_r1 & EMMC_OCR_ERRORBITS) == EMMC_ALLZERO)
+    {
+        return(errorstatus);
+    }
+
+    if (response_r1 & EMMC_OCR_ADDR_OUT_OF_RANGE)
+    {
+        return(EMMC_ADDR_OUT_OF_RANGE);
+    }
+
+    if (response_r1 & EMMC_OCR_ADDR_MISALIGNED)
+    {
+        return(EMMC_ADDR_MISALIGNED);
+    }
+
+    if (response_r1 & EMMC_OCR_BLOCK_LEN_ERR)
+    {
+        return(EMMC_BLOCK_LEN_ERR);
+    }
+
+    if (response_r1 & EMMC_OCR_ERASE_SEQ_ERR)
+    {
+        return(EMMC_ERASE_SEQ_ERR);
+    }
+
+    if (response_r1 & EMMC_OCR_BAD_ERASE_PARAM)
+    {
+        return(EMMC_BAD_ERASE_PARAM);
+    }
+
+    if (response_r1 & EMMC_OCR_WRITE_PROT_VIOLATION)
+    {
+        return(EMMC_WRITE_PROT_VIOLATION);
+    }
+
+    if (response_r1 & EMMC_OCR_LOCK_UNLOCK_FAILED)
+    {
+        return(EMMC_LOCK_UNLOCK_FAILED);
+    }
+
+    if (response_r1 & EMMC_OCR_COM_CRC_FAILED)
+    {
+        return(EMMC_COM_CRC_FAILED);
+    }
+
+    if (response_r1 & EMMC_OCR_ILLEGAL_CMD)
+    {
+        return(EMMC_ILLEGAL_CMD);
+    }
+
+    if (response_r1 & EMMC_OCR_CARD_ECC_FAILED)
+    {
+        return(EMMC_CARD_ECC_FAILED);
+    }
+
+    if (response_r1 & EMMC_OCR_CC_ERROR)
+    {
+        return(EMMC_CC_ERROR);
+    }
+
+    if (response_r1 & EMMC_OCR_GENERAL_UNKNOWN_ERROR)
+    {
+        return(EMMC_GENERAL_UNKNOWN_ERROR);
+    }
+
+    if (response_r1 & EMMC_OCR_STREAM_READ_UNDERRUN)
+    {
+        return(EMMC_STREAM_READ_UNDERRUN);
+    }
+
+    if (response_r1 & EMMC_OCR_STREAM_WRITE_OVERRUN)
+    {
+        return(EMMC_STREAM_WRITE_OVERRUN);
+    }
+
+    if (response_r1 & EMMC_OCR_CARD_ECC_DISABLED)
+    {
+        return(EMMC_CARD_ECC_DISABLED);
+    }
+
+    if (response_r1 & EMMC_OCR_ERASE_RESET)
+    {
+        return(EMMC_ERASE_RESET);
+    }
+
+    if (response_r1 & EMMC_OCR_AKE_SEQ_ERROR)
+    {
+        return(EMMC_AKE_SEQ_ERROR);
+    }
     return(errorstatus);
-  }
-  else if (status & SDIO_FLAG_CCRCERR)
-  {
-    errorstatus = EMMC_CMD_CRC_FAIL;
-    sdio_flag_clear(SDIO_FLAG_CCRCERR);
-		//printf("Error1");
-    return(errorstatus);
-  }
-
-  /*!< Check response received is of desired command */
-  if (sdio_command_index_get() != cmd)
-  {
-    errorstatus = EMMC_ILLEGAL_CMD;
-		//printf("Error2");
-    return(errorstatus);
-  }
-
-  /*!< Clear all the static flags */
-  sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
-                  SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
-                  SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
-
-  /*!< We have received response, retrieve it for analysis  */
-  response_r1 = sdio_response_get(SDIO_RESPONSE0);
-
-  if ((response_r1 & EMMC_OCR_ERRORBITS) == EMMC_ALLZERO)
-  {
-    return(errorstatus);
-  }
-
-  if (response_r1 & EMMC_OCR_ADDR_OUT_OF_RANGE)
-  {
-		//printf("Error4");
-    return(EMMC_ADDR_OUT_OF_RANGE);
-  }
-
-  if (response_r1 & EMMC_OCR_ADDR_MISALIGNED)
-  {
-		//printf("Error5");
-    return(EMMC_ADDR_MISALIGNED);
-  }
-
-  if (response_r1 & EMMC_OCR_BLOCK_LEN_ERR)
-  {
-		//printf("Error6");
-    return(EMMC_BLOCK_LEN_ERR);
-  }
-
-  if (response_r1 & EMMC_OCR_ERASE_SEQ_ERR)
-  {
-		//printf("Error7");
-    return(EMMC_ERASE_SEQ_ERR);
-  }
-
-  if (response_r1 & EMMC_OCR_BAD_ERASE_PARAM)
-  {
-		//printf("Error8");
-    return(EMMC_BAD_ERASE_PARAM);
-  }
-
-  if (response_r1 & EMMC_OCR_WRITE_PROT_VIOLATION)
-  {
-		//printf("Error9");
-    return(EMMC_WRITE_PROT_VIOLATION);
-  }
-
-  if (response_r1 & EMMC_OCR_LOCK_UNLOCK_FAILED)
-  {
-		//printf("Error10");
-    return(EMMC_LOCK_UNLOCK_FAILED);
-  }
-
-  if (response_r1 & EMMC_OCR_COM_CRC_FAILED)
-  {
-		//printf("Error11");
-    return(EMMC_COM_CRC_FAILED);
-  }
-
-  if (response_r1 & EMMC_OCR_ILLEGAL_CMD)
-  {
-		//printf("Error012");
-    return(EMMC_ILLEGAL_CMD);
-  }
-
-  if (response_r1 & EMMC_OCR_CARD_ECC_FAILED)
-  {
-		//printf("Error13");
-    return(EMMC_CARD_ECC_FAILED);
-  }
-
-  if (response_r1 & EMMC_OCR_CC_ERROR)
-  {
-		//printf("Error14");
-    return(EMMC_CC_ERROR);
-  }
-
-  if (response_r1 & EMMC_OCR_GENERAL_UNKNOWN_ERROR)
-  {
-		//printf("Error15");
-    return(EMMC_GENERAL_UNKNOWN_ERROR);
-  }
-
-  if (response_r1 & EMMC_OCR_STREAM_READ_UNDERRUN)
-  {
-		//printf("Error16");
-    return(EMMC_STREAM_READ_UNDERRUN);
-  }
-
-  if (response_r1 & EMMC_OCR_STREAM_WRITE_OVERRUN)
-  {
-		//printf("Error17");
-    return(EMMC_STREAM_WRITE_OVERRUN);
-  }
-
-  if (response_r1 & EMMC_OCR_CARD_ECC_DISABLED)
-  {
-		//printf("Error18");
-    return(EMMC_CARD_ECC_DISABLED);
-  }
-
-  if (response_r1 & EMMC_OCR_ERASE_RESET)
-  {
-		//printf("Error19");
-    return(EMMC_ERASE_RESET);
-  }
-
-  if (response_r1 & EMMC_OCR_AKE_SEQ_ERROR)
-  {
-		//printf("Error20");
-    return(EMMC_AKE_SEQ_ERROR);
-  }
-  return(errorstatus);
 }
 
 /**
@@ -1290,27 +1215,27 @@ EmmcError CmdResp1Error(u8 cmd)
   */
 EmmcError CmdResp3Error(void)
 {
-  EmmcError errorstatus = EMMC_OK;
-  u32 status;
+    EmmcError errorstatus = EMMC_OK;
+    u32 status;
 
-  status = SDIO_STAT;
-
-  while (!(status & (SDIO_FLAG_CCRCERR | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDTMOUT)))
-  {
     status = SDIO_STAT;
-  }
 
-  if (status & SDIO_FLAG_CMDTMOUT)
-  {
-    errorstatus = EMMC_CMD_RSP_TIMEOUT;
-    sdio_flag_clear(SDIO_FLAG_CMDTMOUT);
+    while (!(status & (SDIO_FLAG_CCRCERR | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDTMOUT)))
+    {
+        status = SDIO_STAT;
+    }
+
+    if (status & SDIO_FLAG_CMDTMOUT)
+    {
+        errorstatus = EMMC_CMD_RSP_TIMEOUT;
+        sdio_flag_clear(SDIO_FLAG_CMDTMOUT);
+        return(errorstatus);
+    }
+    /*!< Clear all the static flags */
+    sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
+                    SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
+                    SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
     return(errorstatus);
-  }
-  /*!< Clear all the static flags */
-  sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
-                  SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
-                  SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
-  return(errorstatus);
 }
 
 /**
@@ -1320,37 +1245,35 @@ EmmcError CmdResp3Error(void)
   */
 EmmcError CmdResp2Error(void)
 {
-  EmmcError errorstatus = EMMC_OK;
-  u32 status;
+    EmmcError errorstatus = EMMC_OK;
+    u32 status;
 
-  status = SDIO_STAT;
-
-  while (!(status & (SDIO_FLAG_CCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_CMDRECV)))
-  {
     status = SDIO_STAT;
-  }
 
-  if (status & SDIO_FLAG_CMDTMOUT)
-  {
-    errorstatus = EMMC_CMD_RSP_TIMEOUT;
-    sdio_flag_clear(SDIO_FLAG_CMDTMOUT);
-		//printf("请求超时！\r\n");
+    while (!(status & (SDIO_FLAG_CCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_CMDRECV)))
+    {
+        status = SDIO_STAT;
+    }
+
+    if (status & SDIO_FLAG_CMDTMOUT)
+    {
+        errorstatus = EMMC_CMD_RSP_TIMEOUT;
+        sdio_flag_clear(SDIO_FLAG_CMDTMOUT);
+        return(errorstatus);
+    }
+    else if (status & SDIO_FLAG_CCRCERR)
+    {
+        errorstatus = EMMC_CMD_CRC_FAIL;
+        sdio_flag_clear(SDIO_FLAG_CCRCERR);
+        return(errorstatus);
+    }
+
+    /*!< Clear all the static flags */
+    sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
+                    SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
+                    SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
+
     return(errorstatus);
-  }
-  else if (status & SDIO_FLAG_CCRCERR)
-  {
-    errorstatus = EMMC_CMD_CRC_FAIL;
-    sdio_flag_clear(SDIO_FLAG_CCRCERR);
-		//printf("命令校验出错！");
-    return(errorstatus);
-  }
-
-  /*!< Clear all the static flags */
-  sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
-                  SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
-                  SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
-
-  return(errorstatus);
 }
 
 /**
@@ -1362,68 +1285,67 @@ EmmcError CmdResp2Error(void)
   */
 EmmcError CmdResp6Error(u8 cmd, u16 *prca)
 {
-  EmmcError errorstatus = EMMC_OK;
-  u32 status = 0;
-  u32 response_r1 = 0;
+    EmmcError errorstatus = EMMC_OK;
+    u32 status = 0;
+    u32 response_r1 = 0;
 
-  status = SDIO_STAT;
-
-  while (!(status & (SDIO_FLAG_CCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_CMDRECV)))
-  {
     status = SDIO_STAT;
-  }
 
-  if (status & SDIO_FLAG_CMDTMOUT)
-  {
-    errorstatus = EMMC_CMD_RSP_TIMEOUT;
-    sdio_flag_clear(SDIO_FLAG_CMDTMOUT);
-		//printf("RCA请求超时！\r\n");
+    while (!(status & (SDIO_FLAG_CCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_CMDRECV)))
+    {
+        status = SDIO_STAT;
+    }
+
+    if (status & SDIO_FLAG_CMDTMOUT)
+    {
+        errorstatus = EMMC_CMD_RSP_TIMEOUT;
+        sdio_flag_clear(SDIO_FLAG_CMDTMOUT);
+        return(errorstatus);
+    }
+    else if (status & SDIO_FLAG_CCRCERR)
+    {
+        errorstatus = EMMC_CMD_CRC_FAIL;
+        sdio_flag_clear(SDIO_FLAG_CCRCERR);
+        return(errorstatus);
+    }
+
+    /*!< Check response received is of desired command */
+    if (sdio_command_index_get() != cmd)
+    {
+        errorstatus = EMMC_ILLEGAL_CMD;
+        return(errorstatus);
+    }
+
+    /*!< Clear all the static flags */
+    sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
+                    SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
+                    SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
+
+    /*!< We have received response, retrieve it.  */
+    response_r1 = sdio_response_get(SDIO_RESPONSE0);
+
+    if (EMMC_ALLZERO == (response_r1 & (EMMC_R6_GENERAL_UNKNOWN_ERROR | EMMC_R6_ILLEGAL_CMD | EMMC_R6_COM_CRC_FAILED)))
+    {
+        *prca = (u16) (response_r1 >> 16);
+        return(errorstatus);
+    }
+
+    if (response_r1 & EMMC_R6_GENERAL_UNKNOWN_ERROR)
+    {
+        return(EMMC_GENERAL_UNKNOWN_ERROR);
+    }
+
+    if (response_r1 & EMMC_R6_ILLEGAL_CMD)
+    {
+        return(EMMC_ILLEGAL_CMD);
+    }
+
+    if (response_r1 & EMMC_R6_COM_CRC_FAILED)
+    {
+        return(EMMC_COM_CRC_FAILED);
+    }
+
     return(errorstatus);
-  }
-  else if (status & SDIO_FLAG_CCRCERR)
-  {
-    errorstatus = EMMC_CMD_CRC_FAIL;
-    sdio_flag_clear(SDIO_FLAG_CCRCERR);
-    return(errorstatus);
-  }
-
-  /*!< Check response received is of desired command */
-  if (sdio_command_index_get() != cmd)
-  {
-    errorstatus = EMMC_ILLEGAL_CMD;
-    return(errorstatus);
-  }
-
-  /*!< Clear all the static flags */
-  sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
-                  SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
-                  SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
-
-  /*!< We have received response, retrieve it.  */
-  response_r1 = sdio_response_get(SDIO_RESPONSE0);
-
-  if (EMMC_ALLZERO == (response_r1 & (EMMC_R6_GENERAL_UNKNOWN_ERROR | EMMC_R6_ILLEGAL_CMD | EMMC_R6_COM_CRC_FAILED)))
-  {
-    *prca = (u16) (response_r1 >> 16);
-    return(errorstatus);
-  }
-
-  if (response_r1 & EMMC_R6_GENERAL_UNKNOWN_ERROR)
-  {
-    return(EMMC_GENERAL_UNKNOWN_ERROR);
-  }
-
-  if (response_r1 & EMMC_R6_ILLEGAL_CMD)
-  {
-    return(EMMC_ILLEGAL_CMD);
-  }
-
-  if (response_r1 & EMMC_R6_COM_CRC_FAILED)
-  {
-    return(EMMC_COM_CRC_FAILED);
-  }
-
-  return(errorstatus);
 }
 
 /**
@@ -1435,69 +1357,62 @@ EmmcError CmdResp6Error(u8 cmd, u16 *prca)
   */
 EmmcError EmmcEnWideBus(uint8_t NewState)
 {
-  u32 i=0;
-  EmmcError Result = EMMC_ERROR;
+    u32 i=0;
+    EmmcError Result = EMMC_ERROR;
 
-//  u32 scr[2] = {0, 0};
+    //  u32 scr[2] = {0, 0};
 
-	/* 检查eMMC是否被锁定 */
-  if (sdio_response_get(SDIO_RESPONSE0) & EMMC_CARD_LOCKED)
-  {
-    Result = EMMC_LOCK_UNLOCK_FAILED;
-    return(Result);
-  }
-
-  /*!< If wide bus operation to be enabled */
-  if (NewState == 1)
-  {
-			/* CMD6[POWER_CLASS]:设置电压等级 */ 
-	        EmmcSdioCmdCfg(EMMC_POWER_REG, EMMC_CMD_HS_SWITCH, EMMC_SDIO_SHORT_RESPONSE);
-
-			for(i=0; i<50000; i++);
-			Result = CmdResp1Error(EMMC_CMD_HS_SWITCH);
-		  if (EMMC_OK != Result)
-			{
-				return(Result);
-			}
-			
-			/* CMD6[ ]:设置HIGHTSPEED模式 */ 
-			EmmcSdioCmdCfg(EMMC_HIGHSPEED_REG, EMMC_CMD_HS_SWITCH, EMMC_SDIO_SHORT_RESPONSE);
-	
-			for(i=0; i<50000; i++);
-			Result = CmdResp1Error(EMMC_CMD_HS_SWITCH);
-		  if (EMMC_OK != Result)
-			{
-				return(Result);
-			}
-			
-		  /* CMD6[BUS_WIDTH]:设置总线宽度（8位） */ 
-		    EmmcSdioCmdCfg(EMMC_8BIT_REG, EMMC_CMD_HS_SWITCH, EMMC_SDIO_SHORT_RESPONSE);			
-
-			for(i=0; i<50000; i++);
-			Result = CmdResp1Error(EMMC_CMD_HS_SWITCH);
-			
-			if (EMMC_OK != Result)
-			{
-				return(Result);
-			}
-      return(Result);
-  }   /*!< If wide bus operation to be disabled */
-  else
-  {
-      Result = CmdResp1Error(EMMC_CMD_APP_CMD);
-
-      if (Result != EMMC_OK)
-      {
+    /* 检查eMMC是否被锁定 */
+    if (sdio_response_get(SDIO_RESPONSE0) & EMMC_CARD_LOCKED)
+    {
+        Result = EMMC_LOCK_UNLOCK_FAILED;
         return(Result);
-      }
+    }
 
-      if (Result != EMMC_OK)
-      {
+    /*!< If wide bus operation to be enabled */
+    if (NewState == 1)
+    {
+        /* CMD6[POWER_CLASS]:设置电压等级 */ 
+        EmmcSdioCmdCfg(EMMC_POWER_REG, EMMC_CMD_HS_SWITCH, EMMC_SDIO_SHORT_RESPONSE);
+
+        for(i=0; i<50000; i++);
+        Result = CmdResp1Error(EMMC_CMD_HS_SWITCH);
+        if (EMMC_OK != Result)
+        {
+            return(Result);
+        }
+        
+        /* CMD6[ ]:设置HIGHTSPEED模式 */ 
+        EmmcSdioCmdCfg(EMMC_HIGHSPEED_REG, EMMC_CMD_HS_SWITCH, EMMC_SDIO_SHORT_RESPONSE);
+
+        for(i=0; i<50000; i++);
+        Result = CmdResp1Error(EMMC_CMD_HS_SWITCH);
+        if (EMMC_OK != Result)
+        {
+            return(Result);
+        }
+        
+        /* CMD6[BUS_WIDTH]:设置总线宽度（8位） */ 
+        EmmcSdioCmdCfg(EMMC_8BIT_REG, EMMC_CMD_HS_SWITCH, EMMC_SDIO_SHORT_RESPONSE);			
+
+        for(i=0; i<50000; i++);
+        Result = CmdResp1Error(EMMC_CMD_HS_SWITCH);
+        if (EMMC_OK != Result)
+        {
+            return(Result);
+        }
         return(Result);
-      }
+    }   /*!< If wide bus operation to be disabled */
+    else
+    {
+        Result = CmdResp1Error(EMMC_CMD_APP_CMD);
+        if (Result != EMMC_OK)
+        {
+            return(Result);
+        }
 
-      return(Result);
-  }
+        return(Result);
+    }
 }
 
 /**
@@ -1507,141 +1422,141 @@ EmmcError EmmcEnWideBus(uint8_t NewState)
   */
 EmmcError IsCardProgramming(u8 *pstatus)
 {
-  EmmcError errorstatus = EMMC_OK;
-  volatile u32 respR1 = 0, status = 0;
+    EmmcError errorstatus = EMMC_OK;
+    volatile u32 respR1 = 0, status = 0;
 
-  EmmcSdioCmdCfg(0, EMMC_CMD_SEND_STATUS, EMMC_SDIO_SHORT_RESPONSE);			
+    EmmcSdioCmdCfg(0, EMMC_CMD_SEND_STATUS, EMMC_SDIO_SHORT_RESPONSE);			
 
-  status = SDIO_STAT;
-  while (!(status & (SDIO_FLAG_CCRCERR | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDTMOUT)))	 /* CRC校验错误 */
-  {
     status = SDIO_STAT;
-  }
+    while (!(status & (SDIO_FLAG_CCRCERR | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDTMOUT)))	 /* CRC校验错误 */
+    {
+        status = SDIO_STAT;
+    }
 
-  if (status & SDIO_FLAG_CMDTMOUT)
-  {
-    errorstatus = EMMC_CMD_RSP_TIMEOUT;				 /* 命令响应超时 */
-    sdio_flag_clear(SDIO_FLAG_CMDTMOUT);
+    if (status & SDIO_FLAG_CMDTMOUT)
+    {
+        errorstatus = EMMC_CMD_RSP_TIMEOUT;				 /* 命令响应超时 */
+        sdio_flag_clear(SDIO_FLAG_CMDTMOUT);
+        return(errorstatus);
+    }
+    else if (status & SDIO_FLAG_CCRCERR)
+    {
+        errorstatus = EMMC_CMD_CRC_FAIL;
+        sdio_flag_clear(SDIO_FLAG_CCRCERR);
+        return(errorstatus);
+    }
+
+    status = (u32)sdio_command_index_get();
+
+    /*!< Check response received is of desired command */
+    if (status != EMMC_CMD_SEND_STATUS)
+    {
+        errorstatus = EMMC_ILLEGAL_CMD;
+        return(errorstatus);
+    }
+
+    /*!< Clear all the static flags */
+    sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
+                    SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
+                    SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
+
+
+    /*!< We have received response, retrieve it for analysis  */
+    respR1 = sdio_response_get(SDIO_RESPONSE0);
+
+    /*!< Find out card status */
+    *pstatus = (u8) ((respR1 >> 9) & 0x0000000F);
+
+    if ((respR1 & EMMC_OCR_ERRORBITS) == EMMC_ALLZERO)
+    {
+        return(errorstatus);
+    }
+
+    if (respR1 & EMMC_OCR_ADDR_OUT_OF_RANGE)
+    {
+        return(EMMC_ADDR_OUT_OF_RANGE);
+    }
+
+    if (respR1 & EMMC_OCR_ADDR_MISALIGNED)
+    {
+        return(EMMC_ADDR_MISALIGNED);
+    }
+
+    if (respR1 & EMMC_OCR_BLOCK_LEN_ERR)
+    {
+        return(EMMC_BLOCK_LEN_ERR);
+    }
+
+    if (respR1 & EMMC_OCR_ERASE_SEQ_ERR)
+    {
+        return(EMMC_ERASE_SEQ_ERR);
+    }
+
+    if (respR1 & EMMC_OCR_BAD_ERASE_PARAM)
+    {
+        return(EMMC_BAD_ERASE_PARAM);
+    }
+
+    if (respR1 & EMMC_OCR_WRITE_PROT_VIOLATION)
+    {
+        return(EMMC_WRITE_PROT_VIOLATION);
+    }
+
+    if (respR1 & EMMC_OCR_LOCK_UNLOCK_FAILED)
+    {
+        return(EMMC_LOCK_UNLOCK_FAILED);
+    }
+
+    if (respR1 & EMMC_OCR_COM_CRC_FAILED)
+    {
+        return(EMMC_COM_CRC_FAILED);
+    }
+
+    if (respR1 & EMMC_OCR_ILLEGAL_CMD)
+    {
+        return(EMMC_ILLEGAL_CMD);
+    }
+
+    if (respR1 & EMMC_OCR_CARD_ECC_FAILED)
+    {
+        return(EMMC_CARD_ECC_FAILED);
+    }
+
+    if (respR1 & EMMC_OCR_CC_ERROR)
+    {
+        return(EMMC_CC_ERROR);
+    }
+
+    if (respR1 & EMMC_OCR_GENERAL_UNKNOWN_ERROR)
+    {
+        return(EMMC_GENERAL_UNKNOWN_ERROR);
+    }
+
+    if (respR1 & EMMC_OCR_STREAM_READ_UNDERRUN)
+    {
+        return(EMMC_STREAM_READ_UNDERRUN);
+    }
+
+    if (respR1 & EMMC_OCR_STREAM_WRITE_OVERRUN)
+    {
+        return(EMMC_STREAM_WRITE_OVERRUN);
+    }
+    if (respR1 & EMMC_OCR_CARD_ECC_DISABLED)
+    {
+        return(EMMC_CARD_ECC_DISABLED);
+    }
+
+    if (respR1 & EMMC_OCR_ERASE_RESET)
+    {
+        return(EMMC_ERASE_RESET);
+    }
+
+    if (respR1 & EMMC_OCR_AKE_SEQ_ERROR)
+    {
+        return(EMMC_AKE_SEQ_ERROR);
+    }
+
     return(errorstatus);
-  }
-  else if (status & SDIO_FLAG_CCRCERR)
-  {
-    errorstatus = EMMC_CMD_CRC_FAIL;
-    sdio_flag_clear(SDIO_FLAG_CCRCERR);
-    return(errorstatus);
-  }
-
-  status = (u32)sdio_command_index_get();
-
-  /*!< Check response received is of desired command */
-  if (status != EMMC_CMD_SEND_STATUS)
-  {
-    errorstatus = EMMC_ILLEGAL_CMD;
-    return(errorstatus);
-  }
-
-  /*!< Clear all the static flags */
-  sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
-                  SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
-                  SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
-
-
-  /*!< We have received response, retrieve it for analysis  */
-  respR1 = sdio_response_get(SDIO_RESPONSE0);
-
-  /*!< Find out card status */
-  *pstatus = (u8) ((respR1 >> 9) & 0x0000000F);
-
-  if ((respR1 & EMMC_OCR_ERRORBITS) == EMMC_ALLZERO)
-  {
-    return(errorstatus);
-  }
-
-  if (respR1 & EMMC_OCR_ADDR_OUT_OF_RANGE)
-  {
-    return(EMMC_ADDR_OUT_OF_RANGE);
-  }
-
-  if (respR1 & EMMC_OCR_ADDR_MISALIGNED)
-  {
-    return(EMMC_ADDR_MISALIGNED);
-  }
-
-  if (respR1 & EMMC_OCR_BLOCK_LEN_ERR)
-  {
-    return(EMMC_BLOCK_LEN_ERR);
-  }
-
-  if (respR1 & EMMC_OCR_ERASE_SEQ_ERR)
-  {
-    return(EMMC_ERASE_SEQ_ERR);
-  }
-
-  if (respR1 & EMMC_OCR_BAD_ERASE_PARAM)
-  {
-    return(EMMC_BAD_ERASE_PARAM);
-  }
-
-  if (respR1 & EMMC_OCR_WRITE_PROT_VIOLATION)
-  {
-    return(EMMC_WRITE_PROT_VIOLATION);
-  }
-
-  if (respR1 & EMMC_OCR_LOCK_UNLOCK_FAILED)
-  {
-    return(EMMC_LOCK_UNLOCK_FAILED);
-  }
-
-  if (respR1 & EMMC_OCR_COM_CRC_FAILED)
-  {
-    return(EMMC_COM_CRC_FAILED);
-  }
-
-  if (respR1 & EMMC_OCR_ILLEGAL_CMD)
-  {
-    return(EMMC_ILLEGAL_CMD);
-  }
-
-  if (respR1 & EMMC_OCR_CARD_ECC_FAILED)
-  {
-    return(EMMC_CARD_ECC_FAILED);
-  }
-
-  if (respR1 & EMMC_OCR_CC_ERROR)
-  {
-    return(EMMC_CC_ERROR);
-  }
-
-  if (respR1 & EMMC_OCR_GENERAL_UNKNOWN_ERROR)
-  {
-    return(EMMC_GENERAL_UNKNOWN_ERROR);
-  }
-
-  if (respR1 & EMMC_OCR_STREAM_READ_UNDERRUN)
-  {
-    return(EMMC_STREAM_READ_UNDERRUN);
-  }
-
-  if (respR1 & EMMC_OCR_STREAM_WRITE_OVERRUN)
-  {
-    return(EMMC_STREAM_WRITE_OVERRUN);
-  }
-  if (respR1 & EMMC_OCR_CARD_ECC_DISABLED)
-  {
-    return(EMMC_CARD_ECC_DISABLED);
-  }
-
-  if (respR1 & EMMC_OCR_ERASE_RESET)
-  {
-    return(EMMC_ERASE_RESET);
-  }
-
-  if (respR1 & EMMC_OCR_AKE_SEQ_ERROR)
-  {
-    return(EMMC_AKE_SEQ_ERROR);
-  }
-
-  return(errorstatus);
 }
 /**
   * @brief  Converts the number of bytes in power of two and returns the power.
@@ -1667,62 +1582,58 @@ uint32_t emmcgetcapacity(void)
   */
 EmmcError EmmcReadMultiBlocksNoWait(u8 *readbuff, u32 ReadAddr, u16 BlockSize, u32 NumberOfBlocks)
 {
-  EmmcError errorstatus = EMMC_OK;
-//  u32 count = 0, *tempbuff = (u32 *)readbuff,debug0
-	vu32 temp = 0;  
-  eMMCTransferEnd = 0;
+    EmmcError errorstatus = EMMC_OK;
+    //  u32 count = 0, *tempbuff = (u32 *)readbuff,debug0
+    vu32 temp = 0;  
+    eMMCTransferEnd = 0;
     DMAEndOfTransfer = 0;
-  eMMCStopCondition = 1;
+    eMMCStopCondition = 1;
     if(!NumberOfBlocks)
-        return errorstatus;    
-	EmmcLowLevelDMARxConfig(readbuff, (NumberOfBlocks * BlockSize));
-  sdio_dsm_disable();
+        return errorstatus; 
 
-  /* 设置Block的大小 */
-  EmmcSdioCmdCfg((u32) BlockSize, EMMC_CMD_SET_BLOCKLEN, EMMC_SDIO_SHORT_RESPONSE);	 	
+    EmmcLowLevelDMARxConfig(readbuff, (NumberOfBlocks * BlockSize));
+    sdio_dsm_disable();
 
-	temp = SDIO_STAT;
-  errorstatus = CmdResp1Error(EMMC_CMD_SET_BLOCKLEN);
+    /* 设置Block的大小 */
+    EmmcSdioCmdCfg((u32) BlockSize, EMMC_CMD_SET_BLOCKLEN, EMMC_SDIO_SHORT_RESPONSE);	 	
 
-  if (EMMC_OK != errorstatus)
-  {
-    return(errorstatus);
-  }
+    temp = SDIO_STAT;
+    errorstatus = CmdResp1Error(EMMC_CMD_SET_BLOCKLEN);
+    if (EMMC_OK != errorstatus)
+    {
+        return(errorstatus);
+    }
   
-   /*!< Clear all the static flags */
-  sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
-                  SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
-                  SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
-  
-  /* Configure data transfer */
-  sdio_data_config(EMMC_DATATIMEOUT, NumberOfBlocks * BlockSize, SDIO_DATABLOCKSIZE_512BYTES);
-  sdio_data_transfer_config(SDIO_TRANSMODE_BLOCK, SDIO_TRANSDIRECTION_TOSDIO);
-  sdio_dsm_disable();
-  
-  sdio_data_config(EMMC_DATATIMEOUT, NumberOfBlocks * BlockSize, SDIO_DATABLOCKSIZE_512BYTES);
-  sdio_data_transfer_config(SDIO_TRANSMODE_BLOCK, SDIO_TRANSDIRECTION_TOSDIO);
-  sdio_dsm_enable();
+    /*!< Clear all the static flags */
+    sdio_flag_clear(SDIO_FLAG_CCRCERR | SDIO_FLAG_DTCRCERR | SDIO_FLAG_CMDTMOUT | SDIO_FLAG_DTTMOUT | 
+                    SDIO_FLAG_TXURE | SDIO_FLAG_RXORE | SDIO_FLAG_CMDRECV | SDIO_FLAG_CMDSEND | 
+                    SDIO_FLAG_DTEND | SDIO_FLAG_STBITE | SDIO_FLAG_DTBLKEND);
+
+    /* Configure data transfer */
+    sdio_data_config(EMMC_DATATIMEOUT, NumberOfBlocks * BlockSize, SDIO_DATABLOCKSIZE_512BYTES);
+    sdio_data_transfer_config(SDIO_TRANSMODE_BLOCK, SDIO_TRANSDIRECTION_TOSDIO);
+    sdio_dsm_disable();
+
+    sdio_data_config(EMMC_DATATIMEOUT, NumberOfBlocks * BlockSize, SDIO_DATABLOCKSIZE_512BYTES);
+    sdio_data_transfer_config(SDIO_TRANSMODE_BLOCK, SDIO_TRANSDIRECTION_TOSDIO);
+    sdio_dsm_enable();
 
     /* pre-erased，调用CMD25之前，预写入操作的块数目 *//* CMD23 */
-  EmmcSdioCmdCfg((u32) NumberOfBlocks, EMMC_CMD_SET_BLOCK_COUNT, EMMC_SDIO_SHORT_RESPONSE);	   	   
-
-
-  errorstatus = CmdResp1Error(EMMC_CMD_SET_BLOCK_COUNT);
-
-  if (errorstatus != EMMC_OK)
-	{
-    return(errorstatus);
-  }	
+    EmmcSdioCmdCfg((u32) NumberOfBlocks, EMMC_CMD_SET_BLOCK_COUNT, EMMC_SDIO_SHORT_RESPONSE);	   	   
+    errorstatus = CmdResp1Error(EMMC_CMD_SET_BLOCK_COUNT);
+    if (errorstatus != EMMC_OK)
+    {
+        return(errorstatus);
+    }	
   
-  /* 发送 CMD18（READ_MULT_BLOCK）命令，参数为要读数据的地址 */
-  EmmcSdioCmdCfg((u32)ReadAddr, EMMC_CMD_READ_MULT_BLOCK, EMMC_SDIO_SHORT_RESPONSE);	   
+    /* 发送 CMD18（READ_MULT_BLOCK）命令，参数为要读数据的地址 */
+    EmmcSdioCmdCfg((u32)ReadAddr, EMMC_CMD_READ_MULT_BLOCK, EMMC_SDIO_SHORT_RESPONSE);	   
+    errorstatus = CmdResp1Error(EMMC_CMD_READ_MULT_BLOCK);
+    if (errorstatus != EMMC_OK)
+    {
+        return(errorstatus);
+    }
 
-  errorstatus = CmdResp1Error(EMMC_CMD_READ_MULT_BLOCK);
-  if (errorstatus != EMMC_OK)
-  {
-    return(errorstatus);
-  }
-  
 #if defined (SD_POLLING_MODE)  			/* 轮询 */
 
    while (!(SDIO->STA &(SDIO_FLAG_RXOVERR | SDIO_FLAG_DCRCFAIL | SDIO_FLAG_DATAEND | SDIO_FLAG_DTIMEOUT | SDIO_FLAG_STBITERR)))
@@ -1789,8 +1700,8 @@ EmmcError EmmcReadMultiBlocksNoWait(u8 *readbuff, u32 ReadAddr, u16 BlockSize, u
 #endif
 
 #if defined (SD_DMA_MODE)					 /* DMA模式 */ 
-  sdio_interrupt_enable(SDIO_INT_DTCRCERR | SDIO_INT_DTTMOUT | SDIO_INT_DTEND | SDIO_INT_RXORE | SDIO_INT_STBITE);
-  sdio_dma_enable();
+    sdio_interrupt_enable(SDIO_INT_DTCRCERR | SDIO_INT_DTTMOUT | SDIO_INT_DTEND | SDIO_INT_RXORE | SDIO_INT_STBITE);
+    sdio_dma_enable();
 	 
 //	errorstatus = EmmcWaitReadOperation();
 //	if(errorstatus !=  EMMC_OK)
@@ -1804,32 +1715,33 @@ EmmcError EmmcReadMultiBlocksNoWait(u8 *readbuff, u32 ReadAddr, u16 BlockSize, u
 //	}while(TranResult != EMMC_TRANSFER_OK);
 	
 #endif			
-  return(errorstatus);
+    return(errorstatus);
 }
 
 
 
 bool EmmcReadBlocksNoWait(vu8 *readbuff, u32 ReadAddr, u32 NumberOfBlocks)
 {
-  u8 Timeout;
-  EmmcError errorstatus;
+    u8 Timeout;
+    EmmcError errorstatus;
 
-  errorstatus = EMMC_ERROR;
-  Timeout = 3;
-  while((errorstatus != EMMC_OK) && (Timeout))
-  {
-    errorstatus = EmmcReadMultiBlocksNoWait((u8*)readbuff, ReadAddr, 512, NumberOfBlocks);
-    Timeout--;
-  }
-  if(!Timeout)
-  {
-    return false;
-  }
-  return true;
+    errorstatus = EMMC_ERROR;
+    Timeout = 3;
+    while((errorstatus != EMMC_OK) && (Timeout))
+    {
+        errorstatus = EmmcReadMultiBlocksNoWait((u8*)readbuff, ReadAddr, 512, NumberOfBlocks);
+        Timeout--;
+    }
+    if(!Timeout)
+    {
+        return false;
+    }
+
+    return true;
 }
 u8 readbyetsfromemmcnowait(u8 *buff, u32 addr, u32 size)
 {    
-     u8 ret = 0xff;
+    u8 ret = 0xff;
     u32 pack_num = 0;    
     u32 first_pack_size = 0;    
     u32 first_pack_unuse = 0;            
@@ -1837,14 +1749,11 @@ u8 readbyetsfromemmcnowait(u8 *buff, u32 addr, u32 size)
     u32 last_pack_size = 0;               /*最后一包大小  0代表最后一包结尾是整512字节*/
     u32 last_pack_addr = 0;               /*最后一包（512对齐）的起始地址, 0代表最后一包结尾是整512字节  或者size小于512字节*/
     
-    
-    
     if(size != 0)
     {
         first_pack_unuse = addr%EMMC_BLOCK_SIZE;
         first_pack_size  = (EMMC_BLOCK_SIZE - first_pack_unuse)>size?size:(EMMC_BLOCK_SIZE - first_pack_unuse);
         first_pack_addr = addr - first_pack_unuse;
-        
         last_pack_size = (addr + size)%EMMC_BLOCK_SIZE;
         /*如果收尾均在一包且，首不完整*/
         if(((last_pack_size + first_pack_size) > size)&&(first_pack_unuse != 0))
@@ -1920,15 +1829,13 @@ u8 readbyetsfromemmcnowait(u8 *buff, u32 addr, u32 size)
 			}
 
         }                          
-    }    
-    
-    
+    }       
     return ret; 
 }
 
 bool readbyetsfromemmc(u8 *buff, u32 addr, u32 size)
 {    
-     u8 ret = true;
+    u8 ret = true;
     u32 pack_num = 0;    
     u32 first_pack_size = 0;    
     u32 first_pack_unuse = 0;            
@@ -1936,14 +1843,11 @@ bool readbyetsfromemmc(u8 *buff, u32 addr, u32 size)
     u32 last_pack_size = 0;               /*最后一包大小  0代表最后一包结尾是整512字节*/
     u32 last_pack_addr = 0;               /*最后一包（512对齐）的起始地址, 0代表最后一包结尾是整512字节  或者size小于512字节*/
     
-    
-    
     if(size != 0)
     {
         first_pack_unuse = addr%EMMC_BLOCK_SIZE;
         first_pack_size  = (EMMC_BLOCK_SIZE - first_pack_unuse)>size?size:(EMMC_BLOCK_SIZE - first_pack_unuse);
         first_pack_addr = addr - first_pack_unuse;
-        
         last_pack_size = (addr + size)%EMMC_BLOCK_SIZE;
         /*如果收尾均在一包且，首不完整*/
         if(((last_pack_size + first_pack_size) > size)&&(first_pack_unuse != 0))
@@ -1994,10 +1898,7 @@ bool readbyetsfromemmc(u8 *buff, u32 addr, u32 size)
 				
 				
 			}
-            
-			
-            
-			
+            		
 			/*数据头和尾在同一个512块里面，且头不是整512字节之前已经处理过了*/
 			if((first_pack_size == size)&&(first_pack_unuse != 0))
 			{
@@ -2024,10 +1925,7 @@ bool readbyetsfromemmc(u8 *buff, u32 addr, u32 size)
         }                          
     }    
     
-    
     return ret; 
-    
-
 }
 
 u8 erasebyetstoemmc(u32 addr, u32 size)
@@ -2046,7 +1944,6 @@ u8 erasebyetstoemmc(u32 addr, u32 size)
         first_pack_unuse = addr%EMMC_BLOCK_SIZE;
         first_pack_size  = (EMMC_BLOCK_SIZE - first_pack_unuse)>size?size:(EMMC_BLOCK_SIZE - first_pack_unuse);
         first_pack_addr = addr - first_pack_unuse;
-        
         last_pack_size = (addr + size)%EMMC_BLOCK_SIZE;
         /*如果收尾均在一包且，首不完整*/
         if(((last_pack_size + first_pack_size) > size)&&(first_pack_unuse != 0))
@@ -2141,7 +2038,6 @@ bool writebyetstoemmc(u8 *data, u32 addr, u32 size)
         first_pack_unuse = addr%EMMC_BLOCK_SIZE;
         first_pack_size  = (EMMC_BLOCK_SIZE - first_pack_unuse)>size?size:(EMMC_BLOCK_SIZE - first_pack_unuse);
         first_pack_addr = addr - first_pack_unuse;
-
         last_pack_size = (addr + size)%EMMC_BLOCK_SIZE;
         /*如果收尾均在一包且，首不完整*/
         if(((last_pack_size + first_pack_size) > size)&&(first_pack_unuse != 0))
@@ -2368,36 +2264,36 @@ static void EmmcSdioCmdCfg(u32 argument, u32 cmd, u32 mode)
 
 static void EmmcLowLevelDMATxConfig(u8 *BufferSRC, u32 BufferSize)
 {
-  dma_single_data_parameter_struct dma_init_struct;
+    dma_single_data_parameter_struct dma_init_struct;
 
-  /* 清除DMA标志 */
-  dma_flag_clear(DMA1, DMA_CH6, DMA_FLAG_FTF);
-  dma_flag_clear(DMA1, DMA_CH6, DMA_FLAG_HTF);
+    /* 清除DMA标志 */
+    dma_flag_clear(DMA1, DMA_CH6, DMA_FLAG_FTF);
+    dma_flag_clear(DMA1, DMA_CH6, DMA_FLAG_HTF);
 
-  /* 禁用DMA通道 */
-  dma_channel_disable(DMA1, DMA_CH6);
-  dma_deinit(DMA1, DMA_CH6);
+    /* 禁用DMA通道 */
+    dma_channel_disable(DMA1, DMA_CH6);
+    dma_deinit(DMA1, DMA_CH6);
 
-  /* DMA配置 */
-  dma_init_struct.periph_addr = (uint32_t)&SDIO_FIFO;
-  dma_init_struct.periph_inc = DMA_PERIPH_INCREASE_DISABLE;
-  dma_init_struct.memory0_addr = (uint32_t)BufferSRC;
-  dma_init_struct.memory_inc = DMA_MEMORY_INCREASE_ENABLE;
-  dma_init_struct.periph_memory_width = DMA_PERIPH_WIDTH_32BIT;
-  dma_init_struct.circular_mode = DMA_CIRCULAR_MODE_DISABLE;
-  dma_init_struct.direction = DMA_MEMORY_TO_PERIPH;
-  dma_init_struct.number = BufferSize / 4;
-  dma_init_struct.priority = DMA_PRIORITY_ULTRA_HIGH;
-  dma_single_data_mode_init(DMA1, DMA_CH6, &dma_init_struct);
+    /* DMA配置 */
+    dma_init_struct.periph_addr = (uint32_t)&SDIO_FIFO;
+    dma_init_struct.periph_inc = DMA_PERIPH_INCREASE_DISABLE;
+    dma_init_struct.memory0_addr = (uint32_t)BufferSRC;
+    dma_init_struct.memory_inc = DMA_MEMORY_INCREASE_ENABLE;
+    dma_init_struct.periph_memory_width = DMA_PERIPH_WIDTH_32BIT;
+    dma_init_struct.circular_mode = DMA_CIRCULAR_MODE_DISABLE;
+    dma_init_struct.direction = DMA_MEMORY_TO_PERIPH;
+    dma_init_struct.number = BufferSize / 4;
+    dma_init_struct.priority = DMA_PRIORITY_ULTRA_HIGH;
+    dma_single_data_mode_init(DMA1, DMA_CH6, &dma_init_struct);
 
-  /* 配置DMA为外设流控制模式 */
-  dma_channel_subperipheral_select(DMA1, DMA_CH6, DMA_SUBPERI4);
+    /* 配置DMA为外设流控制模式 */
+    dma_channel_subperipheral_select(DMA1, DMA_CH6, DMA_SUBPERI4);
 
-  /* 使能DMA中断 */
-  dma_interrupt_enable(DMA1, DMA_CH6, DMA_CHXCTL_FTFIE);
+    /* 使能DMA中断 */
+    dma_interrupt_enable(DMA1, DMA_CH6, DMA_CHXCTL_FTFIE);
 
-  /* 使能DMA通道 */
-  dma_channel_enable(DMA1, DMA_CH6);
+    /* 使能DMA通道 */
+    dma_channel_enable(DMA1, DMA_CH6);
 }
 
 /**
@@ -2408,36 +2304,36 @@ static void EmmcLowLevelDMATxConfig(u8 *BufferSRC, u32 BufferSize)
   */
 static void EmmcLowLevelDMARxConfig(u8 *BufferDST, u32 BufferSize)
 {
-  dma_single_data_parameter_struct dma_init_struct;
+    dma_single_data_parameter_struct dma_init_struct;
 
-  /* 清除DMA标志 */
-  dma_flag_clear(DMA1, DMA_CH6, DMA_FLAG_FTF);
-  dma_flag_clear(DMA1, DMA_CH6, DMA_FLAG_HTF);
+    /* 清除DMA标志 */
+    dma_flag_clear(DMA1, DMA_CH6, DMA_FLAG_FTF);
+    dma_flag_clear(DMA1, DMA_CH6, DMA_FLAG_HTF);
 
-  /* 禁用DMA通道 */
-  dma_channel_disable(DMA1, DMA_CH6);
-  dma_deinit(DMA1, DMA_CH6);
+    /* 禁用DMA通道 */
+    dma_channel_disable(DMA1, DMA_CH6);
+    dma_deinit(DMA1, DMA_CH6);
 
-  /* DMA配置 */
-  dma_init_struct.periph_addr = (uint32_t)&SDIO_FIFO;
-  dma_init_struct.periph_inc = DMA_PERIPH_INCREASE_DISABLE;
-  dma_init_struct.memory0_addr = (uint32_t)BufferDST;
-  dma_init_struct.memory_inc = DMA_MEMORY_INCREASE_ENABLE;
-  dma_init_struct.periph_memory_width = DMA_PERIPH_WIDTH_32BIT;
-  dma_init_struct.circular_mode = DMA_CIRCULAR_MODE_DISABLE;
-  dma_init_struct.direction = DMA_PERIPH_TO_MEMORY;
-  dma_init_struct.number = BufferSize / 4;
-  dma_init_struct.priority = DMA_PRIORITY_ULTRA_HIGH;
-  dma_single_data_mode_init(DMA1, DMA_CH6, &dma_init_struct);
+    /* DMA配置 */
+    dma_init_struct.periph_addr = (uint32_t)&SDIO_FIFO;
+    dma_init_struct.periph_inc = DMA_PERIPH_INCREASE_DISABLE;
+    dma_init_struct.memory0_addr = (uint32_t)BufferDST;
+    dma_init_struct.memory_inc = DMA_MEMORY_INCREASE_ENABLE;
+    dma_init_struct.periph_memory_width = DMA_PERIPH_WIDTH_32BIT;
+    dma_init_struct.circular_mode = DMA_CIRCULAR_MODE_DISABLE;
+    dma_init_struct.direction = DMA_PERIPH_TO_MEMORY;
+    dma_init_struct.number = BufferSize / 4;
+    dma_init_struct.priority = DMA_PRIORITY_ULTRA_HIGH;
+    dma_single_data_mode_init(DMA1, DMA_CH6, &dma_init_struct);
 
-  /* 配置DMA为外设流控制模式 */
-  dma_channel_subperipheral_select(DMA1, DMA_CH6, DMA_SUBPERI4);
+    /* 配置DMA为外设流控制模式 */
+    dma_channel_subperipheral_select(DMA1, DMA_CH6, DMA_SUBPERI4);
 
-  /* 使能DMA中断 */
-  dma_interrupt_enable(DMA1, DMA_CH6, DMA_CHXCTL_FTFIE);
+    /* 使能DMA中断 */
+    dma_interrupt_enable(DMA1, DMA_CH6, DMA_CHXCTL_FTFIE);
 
-  /* 使能DMA通道 */
-  dma_channel_enable(DMA1, DMA_CH6);
+    /* 使能DMA通道 */
+    dma_channel_enable(DMA1, DMA_CH6);
 }
 
 /**
@@ -2521,46 +2417,46 @@ static void EmmcDmaIrq(void)
 
 static void EmmcSdioIrq (void)
 { 
-  /* 禁用所有中断 */
-  sdio_interrupt_disable(SDIO_INT_DTCRCERR | SDIO_INT_DTTMOUT | SDIO_INT_DTEND |
-                         SDIO_INT_TFH | SDIO_INT_RFH | SDIO_INT_TXURE |
-                         SDIO_INT_RXORE | SDIO_INT_STBITE);
-  
-  if(sdio_interrupt_flag_get(SDIO_INT_FLAG_DTEND) != RESET)
-  {
-    eMMCTransferError = EMMC_OK;
-    sdio_interrupt_flag_clear(SDIO_INT_FLAG_DTEND);
-    eMMCTransferEnd = 1;
-  }  
-  else if (sdio_interrupt_flag_get(SDIO_INT_FLAG_DTCRCERR) != RESET)
-  {
-    //printf("CRC校验错误");
-    sdio_interrupt_flag_clear(SDIO_INT_FLAG_DTCRCERR);
-    eMMCTransferError = EMMC_DATA_CRC_FAIL;
-  }
-  else if (sdio_interrupt_flag_get(SDIO_INT_FLAG_DTTMOUT) != RESET)
-  {
-    //printf("超时");
-    sdio_interrupt_flag_clear(SDIO_INT_FLAG_DTTMOUT);
-    eMMCTransferError = EMMC_DATA_TIMEOUT;
-  }
-  else if (sdio_interrupt_flag_get(SDIO_INT_FLAG_RXORE) != RESET)
-  {
-    //printf("FIFO溢出");
-    sdio_interrupt_flag_clear(SDIO_INT_FLAG_RXORE);
-    eMMCTransferError = EMMC_RX_OVERRUN;
-  }
-  else if (sdio_interrupt_flag_get(SDIO_INT_FLAG_TXURE) != RESET)
-  {
-    sdio_interrupt_flag_clear(SDIO_INT_FLAG_TXURE);
-    eMMCTransferError = EMMC_TX_UNDERRUN;
-  }
-  else if (sdio_interrupt_flag_get(SDIO_INT_FLAG_STBITE) != RESET)
-  {
-    //printf("sbit错误");
-    sdio_interrupt_flag_clear(SDIO_INT_FLAG_STBITE);
-    eMMCTransferError = EMMC_START_BIT_ERR;
-  }
+    /* 禁用所有中断 */
+    sdio_interrupt_disable(SDIO_INT_DTCRCERR | SDIO_INT_DTTMOUT | SDIO_INT_DTEND |
+                            SDIO_INT_TFH | SDIO_INT_RFH | SDIO_INT_TXURE |
+                            SDIO_INT_RXORE | SDIO_INT_STBITE);
+
+    if(sdio_interrupt_flag_get(SDIO_INT_FLAG_DTEND) != RESET)
+    {
+        eMMCTransferError = EMMC_OK;
+        sdio_interrupt_flag_clear(SDIO_INT_FLAG_DTEND);
+        eMMCTransferEnd = 1;
+    }  
+    else if (sdio_interrupt_flag_get(SDIO_INT_FLAG_DTCRCERR) != RESET)
+    {
+        // APP_PRINTF("CRC校验错误");
+        sdio_interrupt_flag_clear(SDIO_INT_FLAG_DTCRCERR);
+        eMMCTransferError = EMMC_DATA_CRC_FAIL;
+    }
+    else if (sdio_interrupt_flag_get(SDIO_INT_FLAG_DTTMOUT) != RESET)
+    {
+        // APP_PRINTF("超时");
+        sdio_interrupt_flag_clear(SDIO_INT_FLAG_DTTMOUT);
+        eMMCTransferError = EMMC_DATA_TIMEOUT;
+    }
+    else if (sdio_interrupt_flag_get(SDIO_INT_FLAG_RXORE) != RESET)
+    {
+        // APP_PRINTF("FIFO溢出");
+        sdio_interrupt_flag_clear(SDIO_INT_FLAG_RXORE);
+        eMMCTransferError = EMMC_RX_OVERRUN;
+    }
+    else if (sdio_interrupt_flag_get(SDIO_INT_FLAG_TXURE) != RESET)
+    {
+        sdio_interrupt_flag_clear(SDIO_INT_FLAG_TXURE);
+        eMMCTransferError = EMMC_TX_UNDERRUN;
+    }
+    else if (sdio_interrupt_flag_get(SDIO_INT_FLAG_STBITE) != RESET)
+    {
+        // APP_PRINTF("sbit错误");
+        sdio_interrupt_flag_clear(SDIO_INT_FLAG_STBITE);
+        eMMCTransferError = EMMC_START_BIT_ERR;
+    }
 }
 /**
     * @brief  Emmc校验块数据
@@ -2571,30 +2467,30 @@ static void EmmcSdioIrq (void)
     */
 bool EmmcVerifyBlocks(u8 *original_buf,u8 *read_buf, u32 block_addr, u32 block_num)
 {
-  u32 tmp_block_cnt = 0;;
-  u16 tmp_byte_cnt = 0;
-  u8  tmp_data_buf[512] = {0};
+    u32 tmp_block_cnt = 0;
+    u16 tmp_byte_cnt = 0;
+    u8  tmp_data_buf[512] = {0};
 
-  if(!block_num)  /* 非法参数：block数目为0 */
-  {
-    return false;
-  }
-
-  for(tmp_block_cnt = 0; tmp_block_cnt < block_num; tmp_block_cnt++)
-  {
-    emmcreadblocks(tmp_data_buf, (block_addr + tmp_block_cnt), 1);
-    for(tmp_byte_cnt = 0; tmp_byte_cnt < 512; tmp_byte_cnt++)
+    if(!block_num)  /* 非法参数：block数目为0 */
     {
-      if(*original_buf != tmp_data_buf[tmp_byte_cnt])
-      {
         return false;
-      }
-			*read_buf = tmp_data_buf[tmp_byte_cnt];
-      original_buf++;
-			read_buf++;
     }
-  }
-  return true;
+
+    for(tmp_block_cnt = 0; tmp_block_cnt < block_num; tmp_block_cnt++)
+    {
+        emmcreadblocks(tmp_data_buf, (block_addr + tmp_block_cnt), 1);
+        for(tmp_byte_cnt = 0; tmp_byte_cnt < 512; tmp_byte_cnt++)
+        {
+            if(*original_buf != tmp_data_buf[tmp_byte_cnt])
+            {
+                return false;
+            }
+            *read_buf = tmp_data_buf[tmp_byte_cnt];
+            original_buf++;
+            read_buf++;
+        }
+    }
+    return true;
 }
 bool emmcverifyreadbytes(uint8_t *buff, uint32_t addr, uint32_t size)
 {
@@ -2611,7 +2507,6 @@ bool emmcverifyreadbytes(uint8_t *buff, uint32_t addr, uint32_t size)
         first_pack_unuse = addr%EMMC_BLOCK_SIZE;
         first_pack_size  = (EMMC_BLOCK_SIZE - first_pack_unuse)>size?size:(EMMC_BLOCK_SIZE - first_pack_unuse);
         first_pack_addr = addr - first_pack_unuse;
-        
         last_pack_size = (addr + size)%EMMC_BLOCK_SIZE;
         /*如果收尾均在一包且，首不完整*/
         if(((last_pack_size + first_pack_size) > size)&&(first_pack_unuse != 0))
@@ -2741,11 +2636,8 @@ bool emmcverifyreadbytes(uint8_t *buff, uint32_t addr, uint32_t size)
         }
         return true;        
     }    
-    
-    
-    return false; 
-    
 
+    return false; 
 }
 
 

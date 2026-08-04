@@ -164,13 +164,13 @@
 // #define CAL_KEY2()        (gpio_input_bit_get(KEY_K2_PORT,KEY_K2_PIN) == RESET ? 0 : 1)
 
 
-// #define ALARM_CLEAR_STATUS()     gpio_input_bit_get(DI_PORT,DI_PIN)
+#define ALARM_CLEAR_STATUS()     gpio_input_bit_get(DI_PORT,DI_PIN)
 
 void cal_Key1_irq_handler_cb(void);
 void cal_Key2_irq_handler_cb(void);
 void led_init(void);
 void key_init(void);
-// void DI_init(void);
+void DI_init(void);
 void relay_init(void);
 void debug_uart_init(void);
 
