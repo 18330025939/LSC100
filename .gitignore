@@ -2,5 +2,6 @@
 output
 *.91558
 MDK-ARM/JLinkLog.txt
+keilkill.bat
 
 
