@@ -543,7 +543,10 @@ void lwip_stack_init(void)
 
     /* registers the default network interface */
     netif_set_default(&lwip_netif);
+    
     //netif_set_status_callback(&lwip_netif, lwip_netif_status_callback);
+    // /* set a callback when interface is up/down */
+    // netif_set_link_up(&mynetif);
 
     /* when the netif is fully configured this function must be called */
     netif_set_up(&lwip_netif);

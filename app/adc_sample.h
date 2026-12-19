@@ -45,9 +45,9 @@
     ((actual_bus_current > (D1_LOGIC_HIGH_VOLTAGE_MIN * 0.0905f) && actual_bus_current < (D1_LOGIC_HIGH_VOLTAGE_MAX * 0.0905f)) ? 1 : 0)
 
 #define SAMPLE_TASK_PRIO        (configMAX_PRIORITIES - 1)      /* 任务优先级 */
-#define SAMPLE_STK_SIZE 	    1024+256                        /* 任务堆栈大小 */ 
+#define SAMPLE_STK_SIZE 	    512                            /* 任务堆栈大小 */ 
 #define TIME_SYNC_TASK_PRIO     (configMAX_PRIORITIES - 2)      /* 任务优先级 */
-#define TIME_SYNC_STK_SIZE 	    1024                            /* 任务堆栈大小 */ 
+#define TIME_SYNC_STK_SIZE 	    256                             /* 任务堆栈大小 */ 
 
 #define ADC_SAMPLE_CHANNEL      4
 
@@ -86,7 +86,7 @@ typedef struct
 /* ADC数据缓存 */
 typedef struct
 {
-    AdcItem_t item[700];
+    AdcItem_t item[1000];
     uint32_t wr_idx;                   // 写指针
     uint32_t rd_idx;                   // 读指针
     uint32_t count;                    // 当前缓存数据量

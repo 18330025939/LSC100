@@ -78,7 +78,7 @@ OF SUCH DAMAGE.
 
 
 
-	#define PHY_ADDRESS                      ((uint16_t)0U)                         /*!< phy address determined by the hardware */
+	#define PHY_ADDRESS                      ((uint16_t)3U)                         /*!< phy address determined by the hardware */
 
 	/* PHY read write timeouts */ 
 	#define PHY_READ_TO                      ((uint32_t)0x000FFFFFU)                /*!< PHY read timeout */

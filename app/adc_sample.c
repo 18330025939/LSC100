@@ -39,7 +39,6 @@
 
 
 __IO uint64_t g_sample_tick = 0ULL;
-// __IO uint64_t g_sample_tick1 = 0ULL;
 __IO uint32_t g_boot_ts = 0;
 __IO uint8_t g_cal_key1_status = 0;
 __IO uint8_t g_cal_key2_status = 0;
@@ -383,7 +382,6 @@ void time_sync_task(void *pvParameters)
         #if 0
         UBaseType_t freeStack = uxTaskGetStackHighWaterMark(SampleTask_Handle);
         eTaskState taskState = eTaskGetState(SampleTask_Handle);
-        APP_PRINTF("g_sample_tick:%lu, g_sample_tick1:%lu\r\n", g_sample_tick, g_sample_tick1);
         APP_PRINTF("SampleTask_Handle free stack:%lu, taskState:%d\r\n", freeStack, taskState);
         #endif
         // vTaskList(taskListBuf);
@@ -401,7 +399,7 @@ void timer0_irq_handler_cb(void)
 {
     BaseType_t xHigherPriorityTaskWoken = pdFALSE;
 
-    // g_sample_tick1 += 1;
+    g_sample_tick += 1;
     if(SampleTask_Handle != NULL)
     {
         vTaskNotifyGiveFromISR(SampleTask_Handle, &xHigherPriorityTaskWoken);
@@ -627,14 +625,6 @@ static void ma_init(Ma_t *ma)
         return ;
     }
 
-    // for (i = 1; i <= 10; i++) {
-    //     for (uint8_t index = 0; index < ADC_SAMPLE_CHANNEL; index++) {
-    //         cm2248_start_read_data();
-    //     }
-    //     cm2248_start_conv();
-    //     delay_us(2 * 1000);
-    // }  
-
     for (i = 1; i <= 10; i++) {
         for (index = 0; index < ADC_SAMPLE_CHANNEL; index++) {
             // raw_adc = cm2248_start_read_data();
@@ -740,11 +730,13 @@ void sample_task(void *pvParameters)
     uint8_t i = 0;
     float sensor_data = 0.0f;
     uint16_t raw_adc = 0;
+    uint64_t ts_bak = 0;
 
     item.ts = TimeSync_Get_Absolute_Time(g_sample_tick, &item.time);
+    ts_bak = item.ts;
+    g_boot_ts = item.ts / 1000 + 2;
     item.temp.f = ds18b20_get_temp();
     timer0_start();
-    g_boot_ts = item.ts / 1000 + 2;
     
     for (;;)
     {
@@ -761,12 +753,16 @@ void sample_task(void *pvParameters)
             // taskEXIT_CRITICAL(); // 开调度器
             if (g_sample_tick % 1000 == 0) {
                 item.ts = TimeSync_Get_Absolute_Time(g_sample_tick, &item.time);
+                if (item.ts == ts_bak) {
+                    item.ts += 1000;
+                    timestamp_to_datetime(item.ts / 1000, &item.time);
+                }
+                ts_bak = item.ts;
                 item.temp.f = ds18b20_get_temp();
-                // APP_PRINTF("g_sample_tick:%llu, task:%lu.\n", g_sample_tick, uxTaskGetStackHighWaterMark(NULL));
             } else {
                 item.ts += 1;
             }
-            g_sample_tick += 1;
+            // g_sample_tick += 1;
             
             for (i = 0; i < ADC_SAMPLE_CHANNEL; i ++) {
                 // sensor_data = ((float)item.raw_data[i] / 65535.0f) * 10.0f;

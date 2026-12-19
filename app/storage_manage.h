@@ -42,10 +42,10 @@
 #define ALARM_LOCK_TIMEOUT       pdMS_TO_TICKS(10) // 互斥锁超时（50ms）
 
 #define STORAGE_TASK_PRIO        (configMAX_PRIORITIES - 3)     /* 任务优先级 */
-#define STORAGE_STK_SIZE         1024                           /* 任务堆栈大小 */
+#define STORAGE_STK_SIZE         512                            /* 任务堆栈大小 */
 
 #define ALARM_TASK_PRIO          (configMAX_PRIORITIES - 2)     /* 任务优先级 */
-#define ALARM_STK_SIZE           1024                           /* 任务堆栈大小 */
+#define ALARM_STK_SIZE           512                            /* 任务堆栈大小 */
 
 /* 数据索引 */
 //#pragma pack(1)

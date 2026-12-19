@@ -155,7 +155,7 @@ static void enet_mac_dma_config(void)
 
 	/* reset ethernet on AHB bus */
 	enet_deinit();
-	 phy_delay_us(1000*1000);
+	phy_delay_us(1000*1000);
 	if(enet_software_reset())
 		APP_PRINTF("enet_software_reset is OK!\r\n");
 	else

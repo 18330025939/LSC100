@@ -15,6 +15,32 @@ static Platform_OneWire_t g_oneWire = {
 static DS18B20_Object_t g_ds18b20;
 
 /**
+ * @brief  DS18B20 CRC8 校验（多项式 0x8C = x^8 + x^5 + x^4 + 1）
+ * @param  data: 待校验数据（不含末尾CRC字节）
+ * @param  len:  数据长度
+ * @retval 计算出的CRC8值
+ * @note   DS18B20 读暂存器共9字节，前8字节为数据，第9字节为CRC8
+ */
+static uint8_t ds18b20_crc8(const uint8_t *data, uint8_t len)
+{
+    uint8_t crc = 0;
+    uint8_t i, j;
+
+    for (i = 0; i < len; i++) {
+        crc ^= data[i];
+        for (j = 0; j < 8; j++) {
+            if (crc & 0x01) {
+                crc = (crc >> 1) ^ 0x8C;
+            } else {
+                crc >>= 1;
+            }
+        }
+    }
+
+    return crc;
+}
+
+/**
  * @brief  DS18B20启动温度转换
  * @param  void
  * @retval true-成功,false-失败
@@ -47,36 +73,48 @@ bool ds18b20_read_temp(void)
 {
     DS18B20_Object_t *self = (DS18B20_Object_t *)&g_ds18b20; 
 
-    uint8_t temp_raw[2] = {0};
+    uint8_t temp_raw[9] = {0};
     uint16_t temp_val = 0;
+    int16_t signed_temp = 0;
     float temp_c = 0.0f;
+    uint8_t crc_calc = 0;
 
     if (xSemaphoreTake(self->mutexSem, DS18B20_LOCK_TIMEOUT) != pdPASS) {
         return false;
     }
   
     onewire_reset(self->ow_dev);
-    onewire_check(self->ow_dev);
+    if (onewire_check(self->ow_dev) != 0) {
+        /* 传感器不存在/复位无应答，放弃本次读取，保留上次有效值 */
+        xSemaphoreGive(self->mutexSem);
+        return false;
+    }
 
     onewire_write_byte(self->ow_dev, DS18B20_CMD_SKIP_ROM);
     onewire_write_byte(self->ow_dev, DS18B20_CMD_READ_SCR);
     
-    temp_raw[0] = onewire_read_byte(self->ow_dev); // 温度低位
-    temp_raw[1] = onewire_read_byte(self->ow_dev); // 温度高位
-
-    temp_val = temp_raw[1] << 8 | temp_raw[0];
-
-    // DS18B20使用16位补码表示温度，bit15为符号位
-    if (temp_val & 0x8000) {
-        // 负温度：补码转换
-        temp_val = ~temp_val + 1;
-        temp_c = -(float)temp_val * 0.0625f;
-    } else {
-        // 正温度
-        temp_c = (float)temp_val * 0.0625f;
+    /* DS18B20 读暂存器：温度低字节 + 温度高字节 + TH + TL + 配置 + 保留*3 + CRC8 */
+    for (uint8_t i = 0; i < 9; i++) {
+        temp_raw[i] = onewire_read_byte(self->ow_dev);
     }
 
-    self->temp_c = temp_c;
+    /* CRC8 校验：前8字节数据计算CRC，与第9字节比对，不匹配则数据损坏 */
+    crc_calc = ds18b20_crc8(temp_raw, 8);
+    if (crc_calc != temp_raw[8]) {
+        /* 总线受干扰/时序错乱导致数据损坏，丢弃本次结果 */
+        xSemaphoreGive(self->mutexSem);
+        return false;
+    }
+
+    temp_val = temp_raw[1] << 8 | temp_raw[0];
+    signed_temp = (int16_t)temp_val;
+    temp_c  = (float)signed_temp * 0.0625f;
+
+    /* DS18B20 上电复位默认 0x0550 = 85.0℃，须严格排除（<85.0，而非 <=85.0）；
+     * 同时限定在物理量程 -55℃ ~ +125℃ 内，过滤异常跳变 */
+    if (temp_c > -55.0f && temp_c < 85.0f) {
+        self->temp_c = temp_c;
+    }
 
     xSemaphoreGive(self->mutexSem);
     return true;
@@ -173,6 +211,8 @@ void ds18b20_init(void)
     self->is_ready = true;
     self->mutexSem = xSemaphoreCreateMutex();
     onewire_init(self->ow_dev);
+
+    // DWT_Init();
 
     onewire_reset(self->ow_dev);
     onewire_check(self->ow_dev);

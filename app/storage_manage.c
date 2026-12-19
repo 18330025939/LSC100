@@ -37,7 +37,7 @@ TaskHandle_t StorageTask_Handle;
 TaskHandle_t AlarmTask_Handle; 
 static uint8_t g_adc_items[(ADC_ITEM_NUM_PER_SECOND + 100) * ADC_ITEM_SIZE] = {0};
 static uint8_t g_adc_data[ADC_ITEM_NUM_PER_SECOND * ADC_ITEM_SIZE] = {0};
-static AdcIndexItem_t g_item_tables[ADC_INDEX_NUM_PRE_BLOCK * 5] = {0};
+static AdcIndexItem_t g_item_tables[ADC_INDEX_NUM_PRE_BLOCK * 30] = {0};
 
 int8_t Get_AdcData_Time(AdcObject_t *adc, SystemTime_t *str_time, SystemTime_t *end_time)
 {
@@ -168,15 +168,15 @@ int8_t Storage_Read_AdcData(AdcObject_t *adc, uint32_t timestamp, uint16_t block
         }
     } else {
         for (num = 0; num < adc->block_num; ) {
-            if ((adc->block_num - num) > 5) {
-                step = 5;
+            if ((adc->block_num - num) > 30) {
+                step = 30;
             } else {
                 step = adc->block_num - num;
             }
             emmcreadblocks((uint8_t *)&g_item_tables[0], index_addr + num, step);
             
             if (g_item_tables[ADC_INDEX_NUM_PRE_BLOCK * step - 1].timestamp >= timestamp) {
-                for (j = 0; i < step; j ++) {
+                for (j = 0; j < step; j ++) {
                     if (g_item_tables[ADC_INDEX_NUM_PRE_BLOCK * (j + 1) - 1].timestamp >= timestamp) {
                         for (i = 0; i < ADC_INDEX_NUM_PRE_BLOCK; i++) {
                             if (timestamp == g_item_tables[i + j * ADC_INDEX_NUM_PRE_BLOCK].timestamp) {

@@ -66,7 +66,7 @@ uint8_t onewire_check(Platform_OneWire_t* self)
             Drv_DelayUs(1);
         }
 
-        if (retry > 240) {
+        if (retry >= 240) {
             rval = 1;
         }
     }
